@@ -1,0 +1,954 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,alltt}
+\newcommand{\leanReal}{\mathbb{R}}
+\newcommand{\leanNat}{\mathbb{N}}
+\newcommand{\leanQueryArrow}{\to_{\mathsf{o}}}
+\usepackage{mathpazo}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage[width=155mm,top=25mm,bottom=25mm,headheight=15pt,headsep=7mm]{geometry}
+\usepackage{microtype,booktabs,tabularx,fancyhdr,tikz,xurl}
+\definecolor{ink}{HTML}{123449}
+\definecolor{sea}{HTML}{006964}
+\definecolor{rust}{HTML}{A3431D}
+\input{metadata.tex}
+\usepackage[colorlinks=true,urlcolor=sea,citecolor=sea,linkcolor=sea,pdfauthor={\PaperAuthors},pdftitle={Exact query-bounded simulation loss for randomised Schnorr signatures in Lean}]{hyperref}
+\pdfgentounicode=1
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\color{ink}Exact loss for randomised Schnorr signatures}
+\fancyhead[R]{\small\color{sea}\PaperHeader}
+\fancyfoot[L]{\small\color{ink}\PaperDate}
+\fancyfoot[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\fancypagestyle{first}{\fancyhf{}\renewcommand{\headrulewidth}{0pt}\fancyfoot[R]{\small\thepage}}
+\setlength{\parindent}{1.2em}
+\setlength{\emergencystretch}{1.4em}
+\setlength{\abovedisplayskip}{8pt plus 2pt minus 1pt}
+\setlength{\belowdisplayskip}{8pt plus 2pt minus 1pt}
+\setcounter{tocdepth}{1}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}{Proposition}
+\renewcommand{\theproposition}{\Alph{proposition}}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{remark}[theorem]{Remark}
+\newcommand{\N}{\mathcal N}
+\newcommand{\F}{\mathbb F_n}
+\newcommand{\Ac}{\mathcal A}
+\newcommand{\EE}{\mathbb E}
+\newcommand{\com}{\mathsf{com}}
+\newcommand{\rep}{\mathsf{resp}}
+\newcommand{\lift}{\mathsf{lift}}
+\newcommand{\dom}{\operatorname{dom}}
+\newcommand{\dd}{\mathrm d}
+\newcommand{\pp}[1]{\left[#1\right]_+}
+\newcommand{\True}{\mathsf T}
+\newcommand{\False}{\mathsf F}
+\newcommand{\dl}{\mathrm{DL}}
+\newcommand{\Title}{Exact query-bounded simulation loss for randomised Schnorr signatures in Lean}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\begin{document}
+\thispagestyle{first}
+\noindent{\small\sffamily\bfseries\color{sea} \PaperStatus}\hfill{\small \PaperDate}\par
+\vspace{2mm}\noindent{\color{sea}\rule{\linewidth}{0.8pt}}\par
+\vspace{5mm}
+\noindent{\LARGE\bfseries\color{ink}Exact query-bounded simulation loss for\\[2pt]randomised Schnorr signatures in Lean\par}
+\vspace{3mm}
+\noindent{\large Strong unforgeability, response caching and replay in VCVio}\par
+\vspace{4mm}
+\noindent{\small\itshape \PaperByline}\par
+\vspace{4mm}
+\begingroup\small
+\noindent\textbf{Abstract.}
+We determine the maximum of \(x(A)-w y(A)\), where \(x\) is strong forgery success for randomised Schnorr signatures and \(y\) is the same caller's success under a fixed signing simulation. We give an upper bound and construct a caller that attains it for each nonnegative weight and pair of query budgets. The model allows unrestricted preprocessing and computation. For prime subgroup order \(n\), assume at least two messages, \(K=(n-1)/2\ge2\) normalised nonces and at most \(h\le K\) external hash calls. With one signing call, the maximum additive loss is \(2/n^2\) for one hash and \(4/n\) for two. For \(h\ge2\) every interior maximiser on the unit weight interval has certain strong success and attains the whole interval. Our Lean~4 formalisation in VCVio constructs a single continuation valid at all compatible hidden states. It connects a finite average to the typed games and optimises a specified forking bound. We prove a stronger guarantee for the same solver by counting only the first \(h\) replay positions and evaluating its fallback. For one hash and certain source success this gives the exact solver probability \(1-1/n+1/n^2\). The proof concerns one key, independent uniform normalised nonces and a classical random oracle with uniform scalar answers.
+
+\smallskip\noindent\textbf{Keywords.} Interactive theorem proving, cryptographic reductions, Schnorr signatures, random oracles, exact bounds, Lean~4.
+\par\endgroup
+
+\section{Introduction}\label{sec:intro}
+A security proof often replaces an interactive experiment with a simulation and charges for any disagreement. How much success can that step actually lose if a caller must return a fresh, verifying signature? We answer this question for a fixed pair of randomised Schnorr experiments. Both allow the same caller to choose queries adaptively.
+
+Let \(x(A)\) be strong forgery success, \(z(A)\) ordinary success after separating signing and output messages by labels, and \(y(A)\) success under the pinned simulator with a cache of first responses. We prove \(z(A)=y(A)\). The remaining comparison is between \(x\) and \(y\). Let \(\Ac_{s,h}\) allow at most \(s\) signing and \(h\) external hash calls on every branch, with arbitrary pure functions of the public statement. Our matching caller can look up the discrete logarithm \(d\) of each generated \(P=dG\). Neither time nor storage is charged.
+
+Under the attainment hypotheses of Theorem~\ref{thm:main}, in particular for two available messages, \(K=(n-1)/2\ge2\) and \(h\le K\), we prove for \(w\ge0\) that the recurrence~\eqref{eq:dp} satisfies
+\begin{equation}\label{eq:support}
+ V_{s,h}(w)=\max_{A\in\Ac_{s,h}}\{x(A)-w y(A)\},\qquad
+ L(s,h)=V_{s,h}(1).
+\end{equation}
+The maximiser may depend on \(s,h,w\). Each objective uses the same program in both experiments. Compare the following upper budgets.
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Budgets \((s,h)\) & Maximum \(x-y\) & Minimum \(y\) at \(x=1\)\\
+\midrule
+\((1,1)\) & \(2/n^2\) & \(1\)\\
+\((1,2)\) & \(4/n\) & \(1-4/n\)\\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent Both rows assume \(K\ge2\) and at least two messages. With one known hash, creating a difference can consume the only address that guarantees a fresh valid output. A second known hash can be held in reserve.
+
+\paragraph{How equality is reached.}
+The caller marks distinct commitments on one message by hashing them before signing. It can stop or request a signature. On the first signing of a marked commitment, it checks whether the response agrees with the earlier challenge. The source always agrees. The simulated comparison agrees with probability \(1/n\). The caller can force rejection on disagreement and, on agreement, remove the mark and continue at weight \(w/n\). The proof must realise this decision rule by one admissible program, without access to the games' private tables. The distinction between choosing a policy in advance and choosing a continuation after inspecting hidden state is essential.
+
+\paragraph{What the formalisation contributes.}
+The upper proof may reason about hidden tables. The lower proof must choose one program \emph{before} quantifying over those tables. We give the invariant that makes this possible, prove a finite average for every weight, and identify exactly which success pair maximises all interior weights in \([0,1]\) when \(h\ge2\). The weight is also useful for diagnosing where information is lost. For \(h=1\) and \(x=1\), the best conventional forking score is \(1/2-1/n\), while the same solver succeeds with probability \(1-1/n+1/n^2\). Section~\ref{sec:actual} and Theorem~\ref{thm:early} recover this exact probability in Lean by analysing the same replay.
+
+Strong Schnorr security and the use of unique responses have a substantial history~\cite{kmp,brendel,devevey,cho}. Our result concerns the loss of this specific simulation under a fixed success predicate. It gives no lower bound for a direct strong-unforgeability proof. Section~\ref{sec:related} compares the relevant reductions.
+
+\section{Model and experiments}\label{sec:model}
+\subsection{Typed signatures}
+Let \(E\) be an additive abelian group, \(G\ne0\) a point with \(nG=0\) for a prime \(n\), and \(\chi:E\to X\) a coordinate map. We use the curve interface of~\cite{tapsrc}. Negation preserves \(\chi\) and flips a Boolean parity predicate on every nonzero point. A partial function \(\lift:X\rightharpoonup E\) satisfies
+\[
+ \lift(r)=R\quad\Longleftrightarrow\quad R\ne0,\ R\text{ is even},\ \chi(R)=r .
+\]
+The parity rule excludes points of order two in all of \(E\), since such a point equals its negative. The subgroup generated by \(G\) has order \(n\), so \(n\ne2\). We impose no cardinality condition on \(E\) itself. The types \(E,X\) and the message type \(M\) have decidable equality. We do not assume that \(M\) is finite.
+
+The scalar field is \(\F\). Write \(aG\) for the canonical additive embedding into \(E\) and use scalar multiplication on its image. Let
+\[
+ \N=\{a\in\F\setminus\{0\}:aG\text{ is even}\},\qquad |\N|=K.
+\]
+Exactly one element of each pair \(\{a,-a\}\) of nonzero scalars lies in \(\N\). Normalising a uniform nonzero scalar to that element therefore gives the uniform law on \(\N\). The generated secret \(d\) has this law, and the public statement is \(P=dG\). The statement type is the range of the embedding, which also includes points outside the key generator's support.
+
+For fixed \(P\), write \(c_k=\com_P(k)=(\chi(kG),\chi(P))\). Each signing call samples a fresh independent uniform \(k\in\N\). A classical random oracle on addresses \(a=(m,c)\in M\times(X\times X)\) returns an independent uniform element of \(\F\) on each new address and remembers the result. The signature is
+\[
+ (c_k,t),\qquad e=H(m,c_k),\qquad t=\rep_d(k,e)=k+ed .
+\]
+For \(c=(r,p)\) the verifier obtains \(e=H(m,c)\) and accepts exactly when
+\begin{equation}\label{eq:verify}
+ p=\chi(P)\qquad\text{and}\qquad \lift(r)=tG-eP .
+\end{equation}
+Equality with an undefined lift always fails. Labelled messages replace \(M\) by \(\{\True,\False\}\times M\) throughout. The full commitment, including \(p\), remains in the hash input.
+
+\begin{lemma}[Three uniqueness properties]\label{lem:unique}
+Fix a generated key for all three assertions. The map \(k\mapsto c_k\) is injective on \(\N\). For any commitment and challenge at most one response verifies. For any commitment and response at most one challenge verifies.
+\end{lemma}
+\begin{proof}
+Lifting the first coordinate recovers \(kG\), hence \(k\). Subtracting two instances of~\eqref{eq:verify} with a common challenge gives \((t-t')G=0\). With a common response it gives \((e-e')P=0\). Both \(G\) and \(P\) have order \(n\), the latter because \(d\ne0\). A failed coordinate or lift admits no solutions.
+\end{proof}
+
+At the off-support statement \(P=0\) the last assertion can fail. For \(k\in\N\), the response \(k\) at \((\chi(kG),\chi(0))\) verifies for every challenge. This statement has zero probability under key generation but still falls under the program's budget.
+ 
+\subsection{Callers and success probabilities}\label{sec:games}
+A caller \(A\) associates to each public statement a well-founded VCVio oracle program. It can draw uniform elements of finite nonempty initial segments, request signatures on messages and request hashes at arbitrary typed addresses. It returns a triple \((m,c,t)\). Membership in \(\Ac_{s,h}\) means at most \(s\) signing and \(h\) external hash calls on every branch, for \emph{every} public statement, including off-support statements. The signer's hash and the final verifier's hash are outside the external budget. Private draws do not spend either budget. There is no bound on time, memory, advice or pure preprocessing. In particular, the program family need not be efficiently computable from a public statement.
+
+We compare the following probabilities, each averaged over its own experiment's key, caller randomness and oracle choices.
+\begin{description}
+\item[\(x(A)\), strong.] Run \(A\) on \(M\) with the real signer and random oracle. Accept if verification succeeds and the returned triple is absent from the log of message--signature pairs returned by the signer.
+\item[\(z(A)\), ordinary labelled.] Run the ordinary game on labelled messages with the adapter below. Accept a valid signature whose labelled message has never been submitted for signing.
+\item[\(y(A)\), simulated labelled.] Use the pinned VCVio signing simulation with the memoising variant of the adapter. Score the simulated experiment by validity and freshness of the labelled message. A programming collision is not itself a losing outcome.
+\end{description}
+The ordinary adapter signs \((\True,m)\) on \emph{every} signing request and records the address \((m,c)\) returned. It routes an external hash to \(\True\) precisely if the address has been signed and to \(\False\) otherwise. Its final candidate always uses \((\False,m)\), even at a signed address. Ordinary message freshness is automatic. A public hash before the first signing of an address therefore need not agree with the challenge used for that signature.
+
+The memoising adapter forwards the same calls, stores the first response at each signed address and presents that stored response on all subsequent signings of the address. It passes the freshly returned commitment through. Both adapters forward one external hash per external request. Consequently both branchwise budgets are preserved. Neither construction is a change to the signature scheme.
+
+\subsection{Which simulation is used?}\label{sec:simulation}
+In the pinned VCVio simulation~\cite{vcsrc}, a signing request generates a transcript and attempts to program its challenge at the signed label. On a hit, the table keeps the old value and a persistent collision flag is set, even if the two values agree. The simulator still returns the freshly generated response and records the signed message. The success projection used here ignores the flag. The key is sampled once, possibly lazily. Moving the first key draw to the start of the keyed experiment gives the same law, since it is independent of the preceding randomness and reused thereafter.
+
+\begin{lemma}[Exact cache comparison]\label{lem:cache}
+For every caller, \(z(A)=y(A)\). This identity requires no query budget.
+\end{lemma}
+\begin{proof}
+Condition on a generated key. For uniform \(e\in\F\) the transcript simulator returns \(((\chi(tG-eP),\chi(P)),e,t)\), sampling \(t\) uniformly from
+\[
+ D(P,e)=\{t:tG-eP\ne0,\ tG-eP\text{ is even}\}.
+\]
+The map \(k\mapsto k+ed\) is a bijection from \(\N\) to \(D(P,e)\), with inverse \(t\mapsto t-ed\). We may draw \(k,e\) independently and uniformly and use \((c_k,e,k+ed)\).
+
+Couple the two labelled executions with the same \(k\) on each signing. Denote the signed-label table by \(S\) and the unsigned-label table by \(H\). Initially both tables and the cache \(B\) are empty. Maintain equality of corresponding tables and signed addresses, with
+\begin{equation}\label{eq:cache}
+ \dom B=\dom S,\qquad B(m,c_k)=k+S(m,c_k)d
+ \quad\text{on that domain}.
+\end{equation}
+An external hash at the signed label is necessarily a hit. Other hashes can update only \(H\), identically on both sides. On a first signing, use the simulated challenge for the ordinary signed-label miss. Both insert it in \(S\), and the response establishes~\eqref{eq:cache}. On a repeat, the commitment determines the same \(k\) by Lemma~\ref{lem:unique}. Both executions retain their old \(S\) entry and still agree on \(H\). At this address an existing entry in \(H\) may differ from the one in \(S\). The cache presents exactly the response of the ordinary signer, irrespective of the fresh transcript challenge. Private draws and the final false-label verification can thus be shared, and the signed-message freshness checks agree. Averaging proves the identity. The internal transcript, including the flag and raw responses, need not coincide.
+\end{proof}
+
+\paragraph{Why raw repeats matter.}\label{sec:repeat}
+Suppose \(K\ge2\) and a message is available. Sign it twice. If the signatures coincide, output the first one. Otherwise force rejection using a public coordinate different from \(\chi(P)\), possible because two different normalised nonces give different first coordinates. With no external hash, \(x=0\). In the ordinary labelled game, identical replies occur with probability \(1/K\), then the fresh false-label challenge matches with probability \(1/n\). Thus \(z=y=1/(Kn)\). Without memoisation, identical simulated replies require the two independent transcript challenges also to agree, by \(d\ne0\). The resulting success is \(1/(Kn^2)\). This formally checked example separates the two simulations. The strong gap here is negative, so this test cannot refute \(x\le y_{\rm raw}\), where \(y_{\rm raw}\) denotes uncached success.
+
+A small change gives a strictly positive strong gap. On identical replies choose a different, untouched commitment and use the response for a guessed challenge zero. One message suffices. Fix two indices in \(\N\) and select one whose commitment differs from the observed one. On unequal replies force rejection as before. In the source the selected address is unsigned and has no cached challenge. This also holds at the false label in both targets. Thus
+\[
+ x=z=y=\frac1{Kn},\qquad y_{\rm raw}=\frac1{Kn^2}.
+\]
+The two real signatures are identical precisely on a repeated nonce. The raw simulator additionally requires agreement of its transcript challenges. The new guessed response verifies with probability \(1/n\) in all cases. Hence \(x-y_{\rm raw}=(n-1)/(Kn^2)>0\) while the cached additive loss is zero. The Lean theorem \code{Blind.separation} verifies this second example, whose caller requires no inverse table for public statements.
+
+\section{An attained comparison for every weight}\label{sec:proof}
+Write \(\pp{a}=\max(a,0)\), \(u^-=\max(u-1,0)\), and let \(c(0)=1/n\) and \(c(u)=1\) for \(u>0\). For \(0\le u\le K\) define
+\begin{align}
+ V(0,u,w)&=c(u)\pp{1-w},\nonumber\\
+ b&=V(s,u,w),\qquad a=V(s,u^-,w/n),\nonumber\\
+ V(s+1,u,w)&=b+\frac{u}{K}\pp{a-b},\qquad V_{s,h}(w)=V(s,h,w).
+ \label{eq:dp}
+\end{align}
+In particular \(V\) is nondecreasing in the signing budget and \(V(s,0,w)=\pp{1-w}/n\). The variable \(u\) accounts jointly for previously learned unsigned challenges and unused hash calls. Throughout, \(L(s,h)=V(s,h,1)\) denotes the numerical bound. Its identification with a maximum requires attainment.
+
+\begin{theorem}[Exact maximum]\label{thm:main}
+Let \(s,h\) be natural numbers with \(h\le K\), and \(w\ge0\). For every \(A\in\Ac_{s,h}\),
+\[
+ x(A)-w y(A)\le V_{s,h}(w).
+\]
+If \(K\ge2\) and \(M\) has at least two elements, equality is attained. More generally, attainment holds if \((w\le1\text{ or }K\ge2)\) and there exist \(m,m_\star\in M\) with
+\[
+ m\ne m_\star\quad\text{or}\quad (w\le1\ \text{and}\ h\ge2).
+\]
+Thus at unit weight two messages suffice for all budgets. For \(2\le h\le K\) a single available message suffices at unit weight.
+\end{theorem}
+
+\subsection{Comparison histories}\label{sec:histories}
+By Lemma~\ref{lem:cache} we can work with \(x,z\). Fix \(d\). We compare two continuations from matched states, with no conditioning on future agreement. At a common history use two partial tables \(H,S\) on unlabelled addresses and a log \(\mathcal L\) of returned triples. The labelled game reads \(H\) at \(\False\) and \(S\) at \(\True\). The unlabelled game reads
+\[
+ T(a)=
+ \begin{cases}
+ S(a)&a\in\dom S,\\
+ H(a)&\text{otherwise}.
+ \end{cases}
+\]
+The representation requires that the adapter's recorded addresses coincide with \(\dom S\) and that each entry of \(S\) has a corresponding logged valid response for its stored challenge. These conditions hold initially. In a common execution the following rules preserve them.
+\begin{itemize}
+\item An external request reads \(T\) on both sides. A miss samples one common challenge and inserts it in \(H\).
+\item A signing request on \(m\) uses a common uniform \(k\). At \(a=(m,c_k)\), the source reads \(T\) and the target reads \(S\), each drawing uniformly on a miss. If both miss, use the same draw. If the responses agree, insert or retain their common signed challenge in \(S\), leave \(H\) unchanged and log the signature.
+\end{itemize}
+The two signing laws can differ only at a \emph{pending} address in \(\dom H\setminus\dom S\). There the source uses a known challenge and the target samples independently. On agreement, \(H(a)\) remains available for a later false-label test. We will not require a common history on disagreement.
+
+At termination the source verifies using \(T\) and checks its log. The target verifies using \(H\) even if the address is signed. If the address is signed, a verifying source response is already logged by response uniqueness. If unsigned, both use the same challenge law and the target's freshness check passes. Thus at any common terminal state the two conditional success probabilities \(X,Z\) satisfy \(X\le Z\). If there are no pending addresses, an unsigned output faces a fresh uniform challenge, whence \(X\le1/n\) by Lemma~\ref{lem:unique}. This last constraint is where the final test improves an argument based solely on disagreement.
+
+\subsection{Upper bound}\label{sec:upper}
+Cover the pending addresses by a finite set \(U\), possibly with extra elements. For a suffix with at most \(q\) further external calls we require
+\begin{equation}\label{eq:cover}
+ |U|+q\le u\le K .
+\end{equation}
+At the root, \(U=\varnothing\) and \(q=u=h\). We prove \(X-wZ\le V(s,u,w)\) for the conditional success probabilities of every common suffix with signing budget \(s\). Induct structurally on the program, allowing the state, bounds, cover and weight to vary.
+
+For a return, \(X-wZ\le\pp{1-w}X\), so the terminal estimate gives at most \(V(0,u,w)\le V(s,u,w)\). Private draws average the induction hypotheses. An external call consumes one unit of \(q\) and adds at most one element to \(U\). Thus the same \(u\) remains valid. Repeated calls can leave strict slack in~\eqref{eq:cover}.
+
+Consider a signing call with budget \(s+1\). For a requested \(m\), let \(p_m\) count distinct pending commitments at that message. Injectivity gives a hit probability
+\[
+ \rho=\frac{|\{k\in\N:(m,c_k)\in\dom H\setminus\dom S\}|}{K}
+ \ \le\ \frac{p_m}{K}\ \le\ \frac uK .
+\]
+Some commitments queried by a caller may never be returned by signing. Even for possible commitments, pending addresses may concern different messages.
+
+On a miss of this pending set, including a repeat signing, the common update gives bound \(b\) from~\eqref{eq:dp}. On a hit, fix \(k\) and let \(e_0=H(m,c_k)\). Write \(X_0\) for subsequent source success and \(Z_e\) for subsequent target success given the target challenge \(e\). Because \(w\ge0\),
+\begin{equation}\label{eq:drop}
+ X_0-\frac{w}{n}\sum_{e\in\F}Z_e
+ \ \le\ X_0-\frac{w}{n}Z_{e_0}
+ \ \le\ V(s,u-1,w/n)=a .
+\end{equation}
+For the second inequality the matched response gives a common continuation and the consumed address can be removed from \(U\). Nonnegativity is the only property needed from the other target branches. Averaging over \(k\) gives
+\[
+ (1-\rho)b+\rho a\ \le\ b+(u/K)\pp{a-b}.
+\]
+This maximises an affine upper estimate over \(0\le\rho\le u/K\). It does not assert that every history supports the maximising endpoint. The root bound follows for each generated key and hence after averaging.
+
+\subsection{A matching caller}\label{sec:matching}
+We now realise the endpoint choices at specially prepared histories. First fix \(d\), messages \(m,m_\star\) as in Theorem~\ref{thm:main}, and a set \(I\subseteq\N\) of \(h\) indices. The caller queries all \(h\) addresses \((m,c_k)\), \(k\in I\), in a fixed order. They are distinct. Store the answers as \(v(k)\). Only signing requests will be made from here on.
+
+\paragraph{Inductive assertion.}
+With \(u=|I|\), we seek one suffix for each \(d,m,m_\star,I,v,s,w\), valid simultaneously at every history satisfying the following conditions.
+\begin{enumerate}
+\item For \(k\in I\), \(H(m,c_k)=v(k)\), the address has no \(S\) entry and no signature at that address is logged.
+\item For \(k\notin I\), the two partial entries \(T(m,c_k)\) and \(S(m,c_k)\) agree, including possible joint absence.
+\item If \(m_\star\ne m\), all signer commitments on \(m_\star\) are untouched in both tables and the log.
+\end{enumerate}
+The prefix establishes these conditions. The suffix must use at most \(s\) signing calls, no external calls and have conditional difference exactly \(V(s,u,w)\). In the case \(m=m_\star\) maintain additionally \(w\le1,\ u>0\), and \(u=1\Rightarrow w\le1/n\). In the Lean predicate \code{attains} the quantifiers, suppressing the fixed data, have the form
+\[
+ \exists f,\quad \mathrm{Bounded}(f,s,0)\ \land\
+ \forall t,\ell,\quad \mathrm{Ready}(t)\Longrightarrow
+ \mathrm{Gap}(f,t,\ell,w)=V(s,u,w).
+\]
+Here \(t\) contains the private tables and log, and \(\ell\) is the routing list. We do not give either to \(f\). The suffix makes no further external hash calls, so even the initial routing list can be arbitrary. Reversing the existential and universal quantifiers would permit strategies that cannot be implemented from observations.
+
+\paragraph{Stopping.}
+For \(w\le1\) and a remaining mark \(k\in I\), return \((m,c_k,k+v(k)d)\). Both tests accept with certainty and there is no replay. For \(w\le1\) with no mark use an untouched commitment at \(m_\star\ne m\) and the response for a fixed guessed challenge. Each game accepts with probability \(1/n\). For \(w>1\), use the wrong public coordinate as in Section~\ref{sec:simulation} to force both to reject. These choices give \(V(0,u,w)\).
+
+\paragraph{Skipping or signing.}
+Suppose the assertion is proved for \(s\) further calls. For budget \(s+1\) compute \(a,b\) as in~\eqref{eq:dp}. If \(a\le b\), including a tie, use the \(s\)-call suffix directly. The budgets are upper bounds. If \(u=0\) we may also skip, because the coefficient of the increment is zero. Otherwise, when \(a>b\), sign \(m\). The returned commitment identifies \(k\) uniquely. Every reply outside the signer's image is assigned a bounded continuation. The Lean construction extends the inverse map by an arbitrary index there. Such a branch need not terminate immediately, but it must respect both budgets.
+\begin{itemize}
+\item If \(k\notin I\), the laws coincide. The update preserves all three conditions with \(I,v\) unchanged, so the common suffix gives \(b\).
+\item If \(k\in I\), test the response against \(k+v(k)d\). Since \(d\ne0\), the simulated comparison passes this test exactly when its fresh signed challenge is \(v(k)\), with probability \(1/n\). On equality erase \(k\) from \(I\) and use the suffix at weight \(w/n\). The newly signed address now has \(T=S\), and the other marks are untouched. On inequality, a branch possible only in the target, return a response \emph{different} from \(k+v(k)d\) at \((m,c_k)\). The final false-label challenge is still \(v(k)\), regardless of the new entry of \(S\). Response uniqueness forces rejection.
+\end{itemize}
+Thus every discarded term in~\eqref{eq:drop} vanishes. The conditional difference on a hit is exactly \(a\). All \(u\) marked commitments are possible at this one message, so \(\rho=u/K\). The resulting difference is~\eqref{eq:dp}.
+
+If no spare message is available, a transition from two marks to one reduces the weight to at most \(1/n\). At one mark with such a weight, \(b\ge1-w\ge1/n\) and \(a=\pp{1-w/n}/n\le1/n\). The caller skips and never consumes the last mark. This proves the extra invariant and covers the stated single-message case.
+
+\paragraph{One program for both experiments.}
+For each possible vector of prefix answers select the suffix just proved to exist. Composing with the prefix gives a fixed-key tree \(f_d\) whose value is independent of those answers. On any public statement \(P=dG\) in the generated support, choose \(f_d\). This is well-defined by injectivity. On any other statement choose a fixed member of the same family. All trees obey the budgets, including unreachable reply branches. The resulting single public-statement-indexed caller attains the claimed difference for every generated key and hence in expectation. This proves Theorem~\ref{thm:main}. \hfill\(\square\)
+
+The generated support is finite. With effective operations an exhaustive table suffices to select a tree, but constructing or storing it can be prohibitively expensive. This proves existence in the query model. It leaves open how much computation a maximiser needs.
+
+\paragraph{Why the hypotheses matter.}
+In the cyclic group of order three take \(G=1\), one coordinate, even representative \(1\), and the lift constantly \(1\). With \(s=h=0\) every output has exactly one accepting challenge. Even with two messages \(x=y=1/3\), so the maximum at \(w=2\) is \(-1/3\) although the upper recurrence gives zero. The option to force rejection matters. At order five with one message, \(K=2\), \(s=2\), \(h=w=1\), the maximum is \(2/25\), below the two-message value \(3/25\). Appendix~\ref{app:boundary} proves the latter control. These examples preclude simply dropping the respective hypotheses. They do not make those hypotheses necessary in every instance.
+
+
+\section{How much does the terminal test save?}\label{sec:loss}
+Consider a comparison which charges a full unit on the first differing challenge. Its adaptive charge, the real form of \code{TwoLabels.cost}, is
+\begin{align}
+ \delta(0,u)&=0,\nonumber\\
+ \delta(s+1,u)&=(1-u/K)\delta(s,u)
+  +\frac uK\left(1-\frac1n+\frac{\delta(s,u^-)}n\right).
+ \label{eq:cost}
+\end{align}
+This comparison already permits repeats without a charge for the simulator's raw responses. The saving below comes from imposing the success predicate.
+
+Fix \(u\) designated elements in a set of size \(K\). In \(s\) independent uniform draws let \(J_u\) count the distinct designated elements observed, and let \(Q(s,u)=\Pr[J_u=u]\). With \(Q(0,u)=\mathbf 1_{\{u=0\}}\) and \(Q(s,0)=1\), conditioning on the first draw gives
+\begin{equation}\label{eq:allhit}
+ Q(s+1,u)=(1-u/K)Q(s,u)+(u/K)Q(s,u^-).
+\end{equation}
+On a hit one designated element disappears from consideration but future draws still range over all \(K\) choices. The same conditioning proves
+\begin{equation}\label{eq:moment}
+ \delta(s,u)=\EE[1-n^{-J_u}]\le\EE[J_u]\le su/K .
+\end{equation}
+Indeed, on a hit use \(1-n^{-1-J}=1-1/n+(1-n^{-J})/n\). The last inequality counts all visits with multiplicity. These are occupancy interpretations of the numerical recurrences.
+
+\subsection{The profile as a finite average}\label{sec:profile}
+For \(1\le h\le K\) let \(T_h=\min(J_h,h-1)\) and write \(g_j=\pp{1-w/n^j}\). One can evaluate the entire recurrence by counting the distinct marks visited, with one correction when all are visited.
+
+\begin{proposition}[All weights]\label{prop:all}
+For \(w\ge0\), \(1\le h\le K\),
+\begin{equation}\label{eq:profile}
+ V_{s,h}(w)=\EE[g_{T_h}]
+       +Q(s,h)\pp{\frac{g_h}{n}-g_{h-1}} .
+\end{equation}
+This numerical identity applies without a message-space assumption. Under the attainment hypotheses it is the maximum in~\eqref{eq:support}.
+\end{proposition}
+\begin{proof}
+For at least two remaining marks, the hit continuation always weakly dominates the miss. More precisely, for \(2\le u\le K\), put \(b_s=V(s,u,w)\), \(a_s=V(s,u-1,w/n)\). At zero draws \(b_0\le a_0\) because \(w/n\le w\) and both terminal caps are one. If \(b_s\le a_s\), the next \(b_{s+1}\) is a convex combination of these values and so \(b_{s+1}\le a_s\le a_{s+1}\). The last inequality uses monotonicity in the signing budget. Thus the recurrence can always take a draw down to one mark, including ties.
+
+At one mark and weight \(w\), the choice is between \(g_0\) now and \(g_1/n\) on a hit. They are constants, so if \(g_1/n>g_0\) try until a hit or exhaustion, and otherwise stop. This gives \(g_0+Q(s,1)\pp{g_1/n-g_0}\), proving~\eqref{eq:profile} for \(h=1\).
+
+For \(h\ge2\) condition the right side of~\eqref{eq:profile} on the first draw. A miss leaves all marks and the weight unchanged. A hit removes one mark and replaces \(w\) by \(w/n\), since \(g_{j+1}(w)=g_j(w/n)\), with the argument here made explicit. The all-visited correction on a hit now requires visiting every remaining mark. Thus both terms obey the same first-draw decomposition as the recurrence with hit dominance. At zero draws the right side is \(g_0\). Induction on the number of draws proves the identity.
+
+\end{proof}
+
+\paragraph{Finite average in Lean.}
+The module \code{AllWeights} defines an average over indices in \(\{0,\ldots,K-1\}\) with a remaining set \(I\) and current weight \(v\). A draw in \(I\) erases the index and replaces \(v\) by \(v/n\). Every other draw leaves both unchanged. After all \(s\) draws the payoff is \(\pp{1-v}\) for nonempty \(I\) and
+\[
+ \max\bigl(\pp{1-nv},\,\pp{1-v}/n\bigr)
+\]
+for empty \(I\). The empty-set payoff encodes the better of retaining and consuming the last mark. It is not the zero-hash initial value. The proof splits the finite sum by membership, using hit dominance for two or more marks and a constant maximum at the last mark. It proves equality with the recurrence for nonempty initial \(I\), then composes with the typed maximum theorem. To recover~\eqref{eq:profile} on paper, group the tapes by \(j=J_h\). After \(j\) distinct marked indices have appeared, \(|I|=h-j\) and \(v=w/n^j\). Tapes with \(j<h\) contribute \(g_j\). The all-hit tapes have probability \(Q(s,h)\) and contribute \(\max(g_{h-1},g_h/n)\) in place of \(g_{h-1}\), giving exactly the correction term.
+
+\subsection{The additive specialisation}
+\begin{theorem}[Additive loss and relative saving]\label{thm:loss}
+For \(0\le h\le K\),
+\begin{equation}\label{eq:closed}
+ L(s,h)=
+ \begin{cases}
+ 0&h=0,\\
+ \delta(s,1)/n&h=1,\\
+ \delta(s,h)-(n-1)Q(s,h)/n^h&h\ge2.
+ \end{cases}
+\end{equation}
+The inequality \(L(s,h)<\delta(s,h)\) holds exactly when \(0<h\le s\). For \(h\ge2\),
+\begin{equation}\label{eq:saving}
+ (n^h-1)(\delta(s,h)-L(s,h))\le(n-1)\delta(s,h).
+\end{equation}
+Under the attainment conditions of Theorem~\ref{thm:main} at \(w=1\), these are statements about the exact maximum additive gap.
+\end{theorem}
+\begin{proof}
+We compute more generally for \(0\le w\le1\). With zero marks the value is \((1-w)/n\). At one mark the hit value \(a=(1-w/n)/n\) is independent of \(s\). Starting at \(b_0=1-w\), the iteration in~\eqref{eq:dp} either stays at \(b_0\) or closes a fraction \(1/K\) of the distance to \(a\) at each step. Put \(p_s=1-(1-1/K)^s\). Thus
+\begin{align}
+ V_{s,1}(w)&=1-w+p_s\pp{(1-w/n)/n-(1-w)}\nonumber\\
+           &=1-w+L(s,1)\pp{(n+1)w-n},
+ \qquad L(s,1)=\frac{(n-1)p_s}{n^2}.
+ \label{eq:one}
+\end{align}
+Here \(\delta(s,1)=(1-1/n)p_s\) by~\eqref{eq:moment}. In particular the last mark is retained when \(w\le1/n\).
+
+When \(h\ge2\) and \(0\le w\le1\), we have \(g_{h-1}\ge1-1/n\ge1/n\ge g_h/n\). The correction in Proposition~\ref{prop:all} vanishes, and clipping does not affect the retained payoff. Therefore
+\begin{equation}\label{eq:reserve}
+ V_{s,h}(w)=\EE[1-w n^{-T_h}].
+\end{equation}
+For \(h\ge2\) at \(w=1\), truncating \(J_h\) changes the integrand in~\eqref{eq:moment} only on \(J_h=h\), by exactly \((n-1)/n^h\). This proves~\eqref{eq:closed} and gives the additional identity
+\begin{equation}\label{eq:affine}
+ V_{s,h}(w)=1-w+wL(s,h)\qquad(h\ge2,\ 0\le w\le1).
+\end{equation}
+For \(h>0\), observing every mark has positive probability exactly when \(s\ge h\), as a prescribed order of the \(h\) first draws already suffices. Together with the one-mark formula this proves strictness. Finally, \(\delta(s,h)\ge(1-n^{-h})Q(s,h)\) by restricting~\eqref{eq:moment} to that event. Substitution proves~\eqref{eq:saving}.
+\end{proof}
+When \(\delta>0\) and \(h\ge2\), the fractional saving is at most \((n-1)/(n^h-1)\le1/(n+1)\). For large \(n\), the significance of this regime is the exact limitation on the comparison. The much larger relative saving for one hash concerns a different regime.
+
+\begin{corollary}[All interior maximisers]\label{cor:full}
+Suppose \(2\le h\le K\) and \(A\in\Ac_{s,h}\). For every \(0<t<1\),
+\begin{equation}\label{eq:interior}
+ x(A)-t y(A)=V_{s,h}(t)
+ \quad\Longleftrightarrow\quad
+ x(A)=1\ \text{and}\ y(A)=1-L(s,h).
+\end{equation}
+Every such maximiser attains the whole closed interval \(0\le w\le1\). If \(M\) is nonempty, such a caller exists for every signing budget, and the minimum \(y\) subject to \(x=1\) is \(1-L(s,h)\).
+\end{corollary}
+\begin{proof}
+Write \(x=x(A), y=y(A)\) and \(L=L(s,h)\). By~\eqref{eq:affine},
+\[
+ V_{s,h}(t)-(x-ty)=(1-t)(1-x)+t\bigl(L-(x-y)\bigr).
+\]
+Each summand is nonnegative by the probability bound and Theorem~\ref{thm:main}. Both coefficients are positive precisely in the interior, so equality forces \(x=1\) and \(x-y=L\). Conversely that pair attains~\eqref{eq:affine} throughout the closed interval. To prove existence use Theorem~\ref{thm:main} at any interior weight with \(m=m_\star\). The bound at weight one proves minimality at \(x=1\).
+\end{proof}
+This characterises a pair of probabilities, without implying uniqueness of the caller. The earlier existence proof in \code{FullSuccess} uses \(t=1/2\). The separate \code{Referee} proof establishes~\eqref{eq:interior} and recovers existence with \(t=1/3\), using the same upper bound, attainment theorem and affinity.
+
+A direct policy also gives the pair. Sign the prequeried message while at least two marks and a signing call remain. Reject on disagreement. Otherwise finish with a known response at a remaining mark. The source always succeeds. Presample all \(s\) nonce draws, including unused ones. On the hypothetical path where every test agrees, the number of agreement tests is \(T_h\). A rejecting execution may stop earlier. Conditional on the draws, passing every required test has probability \(n^{-T_h}\), giving the asserted target success on averaging.
+
+\subsection{One signature and the first two hash budgets}\label{sec:corners}
+At \(h=1\) put \(\tau=n/(n+1)\). Equation~\eqref{eq:one} at \(\tau\) yields, for any signing budget,
+\begin{equation}\label{eq:pivot}
+ x-y\le(1-x)/n .
+\end{equation}
+In particular \(x=1\) forces \(y=1\). A caller with a known unsigned challenge can attain \((1,1)\) in our model. At \(s=1\), \(p_s=1/K\) and \(2K=n-1\), giving \(L(1,1)=2/n^2\), compared with \(\delta(1,1)=2/n\). To see the maximum directly, mark one address and sign once. On a miss use the mark. On a hit and agreement use the spare message with a guessed challenge, rejecting on disagreement. This gives
+\[
+ (x,y)=\left(1-\frac1K+\frac{1}{Kn},\
+              1-\frac1K+\frac{1}{Kn^2}\right)
+\]
+when two messages are available.
+
+For \((s,h)=(1,2)\), \(K\ge2\), put \(q=2/K\) and \(p=q(1-1/n)=4/n\). Directly from~\eqref{eq:dp},
+\begin{equation}\label{eq:two}
+ V_{1,2}(w)=
+ \begin{cases}
+ 1-w+wp&0\le w\le1,\\
+ q(1-w/n)&1\le w\le n,\\
+ 0&w\ge n .
+ \end{cases}
+\end{equation}
+In particular \(x\le1,\ x-y\le p,\ x\le ny\). Assume two available messages as in the opening table. Mark two addresses and sign once. On a hit and agreement output a valid signature at the other mark, and force rejection on disagreement. On a miss either use a mark or reject. The two policies attain
+\begin{equation}\label{eq:corners}
+ (1,1-p)\qquad\text{and}\qquad(q,q/n),
+\end{equation}
+respectively. They coincide if \(K=2\). For \(K>2\) the second pair also maximises at \(w=1\) but has \(x<1\), showing why Corollary~\ref{cor:full} requires an interior weight in the forward implication. The formal proof uses maximisers at \(1/2\) and \((1+n)/2\). Each objective is the average of two adjacent constraint left sides, so attaining the average bound forces both constraints tight. Figure~\ref{fig:two} shows both pairs at order seven. The first is a special case of Corollary~\ref{cor:full}. At these budgets \(Q(1,2)=0\), and the earlier adaptive charge is attained even with certain source success.
+
+\begin{figure}[tb]
+\centering
+\begin{tikzpicture}[font=\small]
+\begin{scope}[x=5.65cm,y=4.0cm]
+\draw[gray!35] (0,0) grid[xstep=1.4125cm,ystep=1cm] (1,1);
+\draw[->,ink] (0,0)--(1.09,0) node[right] {\(x\)};
+\draw[->,ink] (0,0)--(0,1.10) node[above] {\(y\)};
+\draw[sea,very thick] (0,0)--(.66667,.095238)--(1,.428571);
+\draw[sea,dashed] (.66667,.095238)--(1,.142857) (.57143,0)--(.66667,.095238);
+\draw[gray,dotted] (.66667,0)--(.66667,.095238) (1,0)--(1,.428571);
+\foreach \x/\v in {0/0,1/1} \node[below] at (\x,0) {\(\v\)};
+\node[left] at (0,1) {\(1\)};
+\fill[rust] (1,.428571) circle (2pt) node[above left] {\((1,3/7)\)};
+\fill[rust] (.66667,.095238) circle (2pt);
+\draw[rust,thin] (.66667,.095238)--(.46,.29) node[above] {\((2/3,2/21)\)};
+\node[anchor=west,ink] at (.04,.9) {\textsf{(a) Success constraints}};
+\end{scope}
+\begin{scope}[shift={(7.9cm,0)},x=.78cm,y=4cm]
+\foreach \v in {.25,.5,.75,1} \draw[gray!35] (0,\v)--(7,\v);
+\foreach \v in {1,3,5,7} \draw[gray!35] (\v,0)--(\v,1);
+\draw[->,ink] (0,0)--(7.6,0) node[right] {\(w\)};
+\draw[->,ink] (0,0)--(0,1.10) node[above] {\(V_{1,2}(w)\)};
+\draw[sea,very thick] (0,1)--(1,.571429)--(7,0)--(7.43,0);
+\fill[rust] (1,.571429) circle (2pt) node[above right] {\((1,4/7)\)};
+\foreach \v in {0,1,3,5,7} \node[below] at (\v,0) {\(\v\)};
+\node[left] at (0,1) {\(1\)};
+\node[anchor=west,ink] at (1.45,.9) {\textsf{(b) Maximum difference}};
+\end{scope}
+\end{tikzpicture}
+\caption{Specialising the generic result to \(n=7,\ K=3\) and two available messages. Panel (a) shows \(y\ge\max(x/7,x-4/7)\) and the two proved points. No assertion about every point on the lines is needed. Panel (b) shows the maximum of \(x-wy\). Each sloping segment is realised by one of the marked points.}\label{fig:two}
+\end{figure}
+
+\section{What survives the fork?}\label{sec:fork}
+Let \(A\in\Ac_{s,h}\), \(h\le K\), and abbreviate \(x=x(A),\ y=y(A)\) and \(L=L(s,h)\). For \(w>0\) define
+\begin{equation}\label{eq:score}
+ r_w=\pp{\frac{x-V_{s,h}(w)}{w}},\qquad
+ a_w=\max(r_1,r_w),\qquad
+ F_h(a)=a\pp{\frac{a}{h+1}-\frac1n}.
+\end{equation}
+Thus \(r_1=\pp{x-L}\). The certified input \(a_w\) keeps the additive bound if the new estimate is worse. The function \(F_h\) on the nonnegative axis is nondecreasing as the product of two nonnegative nondecreasing functions. Dropping the positive part would invalidate this argument.
+
+\begin{theorem}[Composition with the pinned reduction]\label{thm:fork}
+Let \(\widehat A\) be the memoising adapter applied to \(A\). Let \(R_A\) be the pinned VCVio chosen-message reduction on \(\widehat A\) with the transcript sampler of Section~\ref{sec:simulation} and budget \(h\), followed by the sign correction for discrete log in~\cite{tapsrc}. For every \(w>0\),
+\begin{equation}\label{eq:dl}
+ a_w\le y,\qquad
+ F_h(a_w)\le\Pr_{D\gets\F\setminus\{0\}}[R_A(DG)=D].
+\end{equation}
+The probability includes all the reduction's coins. \(D\) is uniform before normalisation. The reduction is the same for every \(w\).
+\end{theorem}
+\begin{proof}
+The first inequality follows by rearranging Theorem~\ref{thm:main} at \(1\) and \(w\) and using \(y\ge0\). We describe the concrete replay experiment~\cite{vcsrc}. Bellare and Neven~\cite[Lemma 1]{bellare} fix the caller's random tape in their general fork. Here the computation resumes from the selected state, with fresh later draws. Firsov and Jank\r u~\cite[Section IV-B]{firsov} discuss this distinction.
+
+\emph{Two logs and a response cache.} In the direct simulation defining \(y\), the signing handler and the freshness wrapper each record the same true-labelled signing requests. The wrapper checks its own list against the false-labelled candidate and always passes. The managed replay needs neither signed-message list nor the collision flag. It retains the adapter's first-response cache \(B\) from~\eqref{eq:cache} and has a separate live hash log.
+
+\emph{Two oracle tables.} The inner managed table receives the signing simulation's attempted writes and caches forwarded hash misses. The outer oracle records fresh challenges and a chronological list of their addresses. A programmed entry occupies no live slot. True-label external queries hit the inner table, and signing never programs a false label. By induction on the requests, before the final lookup the outer table is exactly the false-labelled part of the inner one. This statement concerns the reduction's nested tables, separate from the decomposition \(H,S\) of Section~\ref{sec:histories}.
+
+\emph{The appended lookup.} The wrapper requests the candidate address directly from the outer oracle. A hit adds no slot. A miss adds one independent answer. The returned inner snapshot need not be updated. The outer verifier sees the same challenge as in the direct simulation, since the address carries the false label. Each verified target is now present in the live log. Classify by its first live position, provided it is in range. There are at most \(h+1\) positions. Denote the probability of classification by \(p\). This coupling gives \(p=y\) for the adapter here. The checked general interface uses only \(y\le p\), which suffices for the theorem.
+
+For \(i=1,\ldots,h+1\) consider the random prefix immediately before the answer at live slot \(i\), including the statement, previous draws and the requested address. This prefix determines the continuation, the first-response cache, both oracle tables and the live log before the selected answer. Use a cemetery value if the slot is never reached. Write \(f_i\) for the conditional probability of classification at \(i\) given this prefix, zero at the cemetery value. Then \(\sum_i\EE f_i=p\). A first classified run chooses the slot to replay. For each fixed slot, condition on the complete prefix before its answer, without conditioning on selection. Completing it twice independently, refreshing the answer and all later private draws, gives the probability of two classifications at the selected slot,
+\[
+ \sum_{i=1}^{h+1}\EE[f_i^2]\ \ge\ \sum_{i=1}^{h+1}(\EE f_i)^2
+ \ \ge\ \frac{p^2}{h+1}.
+\]
+Indeed, the two completions have conditional probability \(f_i\) each and the possible first classifications are disjoint. Given the first selected path, the new answer is uniform, so losing pairs with equal answers costs at most \(p/n\) unconditionally. The resulting lower bound \(p^2/(h+1)-p/n\) can be negative. Taking its maximum with zero gives \(F_h(p)\), since the accepted-pair probability is nonnegative.
+
+The selected address is fixed before the answer. After excluding equal answers, classification at that same slot in both runs gives two verifying transcripts with a common commitment and different challenges \(e,e'\). Subtracting~\eqref{eq:verify} gives \(t-t'=(e-e')d\) in \(\F\). Division yields the witness used by special soundness. The bound discards successes from the extractor's uniform fallback. A zero lower bound does not imply zero success.
+
+Finally, on \(Y=DG\) run key recovery on \(Y\) if even and \(-Y\) otherwise. Negate the result in the latter case. The input seen by key recovery has the generated-key law, and the sign correction preserves success exactly. Monotonicity gives \(F_h(a_w)\le F_h(p)\) and proves~\eqref{eq:dl}.
+\end{proof}
+The budgets are per execution of the adapted caller. The replay has a second completion. One extra slot is reserved for a possible verifier miss. Equation~\eqref{eq:dl} neither bounds total running time by the two query counts nor assumes discrete-log hardness.
+
+\begin{theorem}[Best weight for the score in~{\eqref{eq:score}}]\label{thm:best}
+For the admissible caller above, let \(\tau=n/(n+1)\). Then
+\begin{equation}\label{eq:opt}
+ \max_{w>0}F_h(a_w)=\max_{w>0}F_h(r_w)=
+ \begin{cases}
+  F_h(r_1)&h\ne1,\\
+  \max\{F_1(r_1),F_1(r_\tau)\}&h=1 .
+ \end{cases}
+\end{equation}
+For \(h=1\) the optimum strictly exceeds the weight-one score exactly when
+\begin{equation}\label{eq:threshold}
+ x>\max\left\{1-nL,\frac{3}{n+1}\right\}.
+\end{equation}
+This optimisation requires the upper bound only. No additional message or nonce cardinality assumptions are needed.
+\end{theorem}
+\begin{proof}
+First exclude improvements from \(w\ge1\). For \(0\le v\le w\),
+\begin{equation}\label{eq:lipschitz}
+ V(s,u,v)\le V(s,u,w)+(w-v).
+\end{equation}
+The terminal function has this property since \(c(u)\le1\). For \(0\le\lambda=u/K\le1\), the map \((b,a)\mapsto(1-\lambda)b+\lambda\max(b,a)\) is coordinatewise nondecreasing and commutes with adding the same constant to both entries. Induction therefore propagates~\eqref{eq:lipschitz}, the hit branch needing only \((w-v)/n\). When \(v=1\) a stronger estimate holds,
+\[
+ L(s,h)\le V_{s,h}(w)+(w-1)/n,\qquad w\ge1.
+\]
+Indeed both terminal values are zero. Use this stronger induction hypothesis for the miss and~\eqref{eq:lipschitz} at \(1/n,w/n\) for the hit. Consequently
+\[
+ \frac{x-V_{s,h}(w)}{w}
+ \le \frac{x-L}{w}+\left(1-\frac1w\right)\frac1n
+ \le\max(x-L,1/n).
+\]
+Since \(F_h\) vanishes through \((h+1)/n\), no such weight beats \(F_h(r_1)\).
+
+Now take \(0<w\le1\). For \(h=0\) the actual caller has \(x\le1/n\) by Theorem~\ref{thm:main} at \(w=0\). Subtracting \((1-w)/n\) and dividing by \(w\) leaves at most \(1/n\), so all scores vanish. This use of feasibility matters. An arbitrary scalar \(x\in[0,1]\) need not obey the zero-hash conclusion. For \(h\ge2\),~\eqref{eq:affine} gives
+\[
+ (x-V_{s,h}(w))/w=1-L-(1-x)/w\le x-L .
+\]
+For \(h=1\), equation~\eqref{eq:one} instead gives the unclipped input
+\[
+ \frac{x-V_{s,1}(w)}w=
+ \begin{cases}
+  1-(1-x)/w &0<w\le\tau,\\
+  1-(n+1)L+(x-1+nL)/w &\tau\le w\le1 .
+ \end{cases}
+\]
+The first expression is nondecreasing and the second is monotone in \(1/w\), so one of \(\tau,1\) maximises the clipped score. Since weight one is available, retaining \(r_1\) at each weight does not change the maximum. This proves~\eqref{eq:opt}.
+
+We have \(r_\tau=\pp{x-(1-x)/n}\). The score \(F_1\) is zero through \(2/n\) and strictly increasing thereafter. Strict improvement therefore occurs exactly when the pivot input exceeds both \(x-L\) and \(2/n\). Solving these inequalities gives~\eqref{eq:threshold}, with equality at either active boundary yielding no gain.
+\end{proof}
+
+\subsection{The success probability of the solver}\label{sec:actual}
+Let \(\gamma\) be the probability that the contextual fork returns a pair, averaged over the generated key. It requires both classifications at the selected slot with distinct answers. The pinned extractor succeeds on every such pair. On failure it draws a uniform field element, independently of the earlier path. Its actual success is therefore
+\begin{equation}\label{eq:actual}
+ \Pr[R_A(DG)=D]=\gamma+(1-\gamma)/n.
+\end{equation}
+The argument of Theorem~\ref{thm:fork} gives \(\gamma\ge F_h(p)\ge F_h(a_w)\). Writing \(F=F_h(a_w)\), we obtain
+\begin{equation}\label{eq:enhanced}
+ F\ <\ F^+=\frac1n+\left(1-\frac1n\right)F
+ \ \le\ \Pr[R_A(DG)=D].
+\end{equation}
+Indeed, \(a_w\le1\) gives \(F<1\), and the difference is \((1-F)/n\). This credits a scalar guess the solver already makes. The affine map \(b\mapsto b^+=1/n+(1-1/n)b\) is strictly increasing, so the optimal weights and strict gain criterion of Theorem~\ref{thm:best} are unchanged.
+
+\subsection{Counting only the first \(h\) positions}\label{sec:early}
+There is a second source of slack. The last possible position \(h+1\) can be reached only by a fresh final lookup, after the response has been fixed. This observation improves the bound even before counting the fallback.
+
+\begin{theorem}[Earlier positions in the original replay]\label{thm:early}
+Let \(h\ge1\). Given \(0\le t\le y\), set
+\begin{equation}\label{eq:early}
+ v(t)=\pp{\frac{nt-1}{n-1}},\qquad
+ G_h(t)=v(t)\pp{\frac{v(t)}{h}-\frac1n}.
+\end{equation}
+Then \(G_h(t)\le\gamma\le 1-1/n\), whence
+\begin{equation}\label{eq:earlyactual}
+ G_h(t)^+\le\Pr[R_A(DG)=D].
+\end{equation}
+These inequalities require only the two structural budgets, with no \(h\le K\) restriction. In particular, when \(h\le K\), they hold for every \(t=a_w\), \(w>0\), with both budgets preserved by the adapter.
+\end{theorem}
+\begin{proof}
+Use \(p\) and \(f_i\) from Theorem~\ref{thm:fork}. Put
+\[
+ q=\Pr[\text{classification at an index in }\{1,\ldots,h\}]
+   =\sum_{i=1}^{h}\EE f_i.
+\]
+We discard only index \(h+1\) in the estimate. A fresh verifier lookup after fewer than \(h\) live misses can itself contribute to \(q\). For example, set \(h=1\) and fix a candidate accepting one challenge. With no earlier miss its fresh lookup contributes \((p,q)=(1/n,1/n)\). After one unrelated miss the same lookup gives \((p,q)=(1/n,0)\). Neither verifier-only position permits a distinct accepting pair. The solver still chooses its replay position dynamically from the full log.
+
+Condition on a history through the choice of candidate, immediately before the appended lookup. Write \(P,Q\) for the conditional probabilities corresponding to \(p,q\). The log has length at most \(h\). On a cache hit, successful classification can only select a position already present, so \(P=Q\le1\). On a miss, the answer is uniform and Lemma~\ref{lem:unique} gives \(P\le1/n\). In either case \(nP\le1+(n-1)Q\). Integrate over the histories and the key to get
+\begin{equation}\label{eq:last}
+ t\le y\le p\le q+(1-q)/n,\qquad v(t)\le q.
+\end{equation}
+This step uses only the one-sided interface from the simulated game.
+
+For each of the first \(h\) positions retain pairs with two classifications at that same position and different answers. These events are disjoint and imply acceptance by the original fork. The conditional two-completion argument gives
+\[
+ \gamma \ \ge\ \sum_{i=1}^h\bigl(\EE[f_i^2]-\EE[f_i]/n\bigr)
+ \ \ge\ q^2/h-q/n .
+\]
+The term on the right can be negative. Combining it with \(\gamma\ge0\) gives \(\gamma\ge q\pp{q/h-1/n}\ge G_h(t)\), by monotonicity on the nonnegative axis. For the upper bound, given a selected first run the replay answer differs with probability \(1-1/n\). Acceptance requires this difference. Averaging proves the ceiling. Equation~\eqref{eq:actual} gives~\eqref{eq:earlyactual}, and Theorem~\ref{thm:fork} supplies the certified input.
+\end{proof}
+
+\begin{theorem}[Comparison and choice of weight]\label{thm:earlyopt}
+For \(h\ge1\) and \(0\le t\le1\),
+\begin{equation}\label{eq:dominance}
+ G_h(t)\ge F_h(t),\qquad
+ G_h(t)>F_h(t)\ \Longleftrightarrow\
+ t>c_h:=\frac{h+1}{n}-\frac{h}{n^2}.
+\end{equation}
+The same comparison holds after applying \(b\mapsto b^+\).
+When \(1\le h\le K\), \(G_h(a_w)\) is maximised over \(w>0\) by \(\tau=n/(n+1)\) for \(h=1\) and by every weight for \(h\ge2\). For \(h=1\) the pivot strictly improves on weight one exactly when
+\begin{equation}\label{eq:newthreshold}
+ x>\max\left\{1-nL,\frac{3n-1}{n(n+1)}\right\}.
+\end{equation}
+\end{theorem}
+\begin{proof}
+\(G_h\) vanishes through \(c_h\) and then increases strictly. \(F_h\) vanishes through \((h+1)/n>c_h\). For \(nt\ge h+1\), put \(v=v(t)\). Compare the factors of \((v/h)(v-h/n)\) with those of \((t/(h+1))(t-(h+1)/n)\). The first factors satisfy
+\[
+ (h+1)(nt-1)-h(n-1)t=nt-h-1+ht>0,
+\]
+so \(v/h>t/(h+1)\). The second factors differ by \((nt-1)/(n(n-1))>0\). This proves strictness including at the breakpoint of \(F_h\).
+
+Let \(w_*=\tau\) when \(h=1\) and \(w_*=1\) otherwise. The input estimates in the proof of Theorem~\ref{thm:best} give \(a_w\le\max(a_{w_*},1/n)\) for every \(w>0\). Consequently any nondecreasing function constant on \([0,1/n]\) is maximised on these inputs at \(w_*\). This applies to \(G_h\) and its fallback correction. For \(h\ge2\), \(a_w\ge r_1=a_1\) supplies the opposite comparison. For \(h=1\) there is a strict gain exactly when \(x-(1-x)/n\) exceeds both \(x-L\) and \(c_1\). Rearranging gives~\eqref{eq:newthreshold}.
+\end{proof}
+
+\paragraph{Why the constant interval matters.}
+In the order-five model of Appendix~\ref{app:boundary} with two messages, a zero-query caller can have \(x=1/5\) by Theorem~\ref{thm:main} at weight zero. This caller is admissible at \(s=1,h=2\). Equations~\eqref{eq:two} and~\eqref{eq:score} give \(a_1=0\) and \(a_5=1/25\). Both \(G_2\) scores vanish. The identity function distinguishes the inputs, so monotonicity alone would not justify the general optimisation argument.
+
+\paragraph{How large is the gain?}
+The threshold in~\eqref{eq:newthreshold} can coincide with~\eqref{eq:threshold}. For \(s=1\), \(1-nL=1-2/n\), so at \(n=5\) both thresholds equal \(3/5\). For \(s=2\) at the same order the thresholds differ. Table~\ref{tab:scalar} shows the change at \(x=0.48\). For fixed \(s=1\) and large \(n\), a strict gain from changing weight still requires near-certain strong success. The gain from changing the replay estimate in~\eqref{eq:dominance} has a different criterion.
+
+\begin{table}[tb]
+\centering
+\caption{With \(n=5,\ K=2,\ h=1,\ \tau=5/6\) and two messages, each displayed minimum is attained at the indicated \(x\). The \(F_1,G_1\) columns compare the two raw inputs. All decimals are exact.}\label{tab:scalar}
+\smallskip
+\small
+\setlength{\tabcolsep}{4.2pt}
+\begin{tabular}{@{}rrrrrrrrrr@{}}
+\toprule
+\(s\)& \(x\)& \(L\)& \(r_1\)& \(r_\tau\)& \(\min y\)& \(F_1(r_1)\)& \(F_1(r_\tau)\)& \(G_1(r_1)\)& \(G_1(r_\tau)\)\\
+\midrule
+1&0.80&0.08&0.72&0.76&0.76&0.1152&0.1368&0.2925&0.35\\
+2&0.45&0.12&0.33&0.34&0.34&0&0&0&0\\
+2&0.48&0.12&0.36&0.376&0.376&0&0&0&0.0044\\
+1&0.50&0.08&0.42&0.40&0.42&0.0042&0&0.020625&0.0125\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Attainment in Table~\ref{tab:scalar}.}
+Fix the order-five model with two messages. In each row the least \(y(A)\) among callers at the stated \(x(A)\) is \(\max(r_1,r_\tau)\). The lower bound is Theorem~\ref{thm:fork}. We give the matching argument because optimisation of a numerical certificate need not, by itself, exhibit a caller.
+
+First consider the third row, \(s=2\). By Theorem~\ref{thm:main} take a caller attaining \(V_{2,1}(9/10)\). For this same caller,~\eqref{eq:one} gives
+\[
+ x-\tfrac9{10}y=\tfrac{37}{250},\qquad
+ x-\tfrac56 y\le\tfrac16,\qquad x-y\le\tfrac3{25}.
+\]
+The right sides of the inequalities combine with coefficients \(3/5\) and \(2/5\) to give the equality. Both must be tight, forcing the pair \(M_2=(2/5,7/25)\). With zero signing calls, attainment at weight zero gives \(x=1\), hence \(y=1\) by the pivot bound. Write \(W=(1,1)\). A single caller first draws uniformly from fifteen values, choosing the \(W\) program on two and the \(M_2\) program on thirteen. Its success pair is
+\[
+ \tfrac{13}{15}M_2+\tfrac2{15}W=(12/25,47/125).
+\]
+The private draw consumes neither budget. The branch rule is the same in both experiments and each branch is bounded at every public input. Averaging over the draw in each game therefore gives both coordinates of the claimed pair. Here \(G_1(r_1)=0\) and \(G_1(r_\tau)=11/2500\). The corresponding lower bound including fallback rises from \(0.20\) to \(0.20352\). This does not evaluate the caller's actual fork mass or solver success.
+
+For \(s=1\) the same interior weight gives \(M_1=(3/5,13/25)\) by the same two equalities with \(L=2/25\). Also \(V_{1,1}(w)=(1-w/5)/10\) for \(1\le w\le5\) by~\eqref{eq:dp}. Attainment at \(w=2\) forces equality at \(1,5\) and gives \(U=(1/10,1/50)\). The remaining mixtures, each implemented by one uniform draw, are
+\[
+ \text{row 1}\quad \tfrac12 M_1+\tfrac12 W,\qquad
+ \text{row 2}\quad \tfrac{11}{12}M_2+\tfrac1{12}W,\qquad
+ \text{row 4}\quad \tfrac15 U+\tfrac45 M_1 .
+\]
+Their second coordinates equal the larger certified input in each row. These four minima are consequences of the attained comparison, with no assertion about every point of the feasible region.
+
+\begin{proposition}[One-hash separation]\label{prop:solver}
+For \(h=1\) and \(x=1\), the same solver and the best conventional score satisfy
+\begin{equation}\label{eq:separation}
+ \Pr[R_A(DG)=D]=1-\frac1n+\frac1{n^2},
+ \qquad
+ \max_{w>0} F_1(a_w)=\frac12-\frac1n .
+\end{equation}
+The best earlier-position guarantee including fallback equals the actual success in this case.
+\end{proposition}
+\begin{proof}
+At the pivot \(r_\tau=1\), so \(a_\tau=y=1\). Theorem~\ref{thm:early} gives \(1-1/n=G_1(1)\le\gamma\le1-1/n\). Apply~\eqref{eq:actual}. The conventional maximum is \(F_1(1)\), since all certified inputs are at most one. Neither argument needs a general equality \(p=y\). In the order-five model the same \(W\) caller is admissible at every signing budget. Its accepted-pair probability is \(4/5\) and its solver success is \(21/25\).
+\end{proof}
+
+\paragraph{Why optimising a score does not optimise the replay analysis.}
+Return to \(h\ge1\) and \(0\le t\le y\). A finite-alphabet argument sometimes strengthens Theorem~\ref{thm:early}. For a prefix immediately before the answer at \(i\le h\), let \(p_e\in[0,1]\) be the probability of classification at \(i\) given answer \(e\) and a fresh continuation. At an unreached position set every \(p_e=0\). Put \(S=\sum_e p_e\) and \(D=\sum_{e\ne e'}p_ep_{e'}\) over ordered pairs. For any nonnegative integer \(k\),
+\[
+ D=S^2-\sum_e p_e^2\ \ge\ 2kS-k(k+1).
+\]
+Indeed, if \(N\) is a sum of independent auxiliary Bernoulli variables of means \(p_e\), then \(\EE N=S\) and \(\EE[N(N-1)]=D\). Take expectations in \((N-k)(N-k-1)\ge0\). The independence here concerns only the auxiliary variables.
+
+Index prefixes by \(j\), including the position and generated key, and assign each its unconditional probability \(\lambda_j\ge0\). Include one cemetery outcome for a position that is never reached. The support is finite because the key has finite support and the execution tree is well founded with finite branching at every random choice. There is one unit of mass per position. Since \(S_j=n f_i\) and the two completions are independent given the prefix, the distinct-pair contribution there is \(D_j/n^2\). Disjointness by first classification and~\eqref{eq:last} give
+\[
+ \sum_j\lambda_j=h,\qquad
+ \sum_j\lambda_j S_j=nq\ge nv(t),\qquad
+ \sum_j\lambda_j D_j\le n^2\gamma .
+\]
+The Lean module \code{FiniteAlphabet} proves the finite inequality by induction on the alphabet and averages it under these mass hypotheses, \(n>0\) and the stated range conditions. The interpretation of the masses in the replay is a paper argument. Averaging the inequality for each \(k\) yields
+\begin{equation}\label{eq:lattice}
+ \gamma\ge\max_{k=0,\ldots,n-1}\frac{2knv(t)-hk(k+1)}{n^2}.
+\end{equation}
+Write \(z=nv(t)/h\in[0,n]\). Consecutive terms differ by \(2h(z-k-1)/n^2\), so \(k=\min(n-1,\lfloor z\rfloor)\) maximises the expression, including at \(z=n\). For \(z\ge1\), the gain over \(G_h(t)\) is \(h(z-k)(1-z+k)/n^2\). For \(z\le1\) both bounds vanish. At the third row's pivot this gives \(0.008\) in place of \(0.0044\). Equality in the input bound does not imply equality in either replay estimate.
+
+\section{Formalising an attained bound}\label{sec:architecture}
+\subsection{Which state may the program inspect?}
+The proof has two interfaces. For the upper bound we expose the private tables to the induction invariant. For the lower bound we construct a program from the observed prefix and prove its value for every private state consistent with that prefix. This separation prevents a semantic optimisation over hidden states from being mistaken for an attainable value. The following four steps are useful beyond this example.
+
+\paragraph{1. Relate the observations before pricing an error.}
+The ordinary game, stateful simulator and two-table description have different state types. The first step is to prove equations for the observation returned by each query and for the final Boolean event. The adapter supplies a signed-address list in the ordinary game and a response table in the simulation. The invariant~\eqref{eq:cache} relates their domains and determines each observed response. This supports induction through arbitrary caller continuations, including private draws. A relation between raw response streams would already fail at a repeat.
+
+\paragraph{2. Keep the two budget predicates structural.}
+The pinned query predicate examines every reply branch of a query. Bounds on the probability of reaching a branch cannot discharge that obligation. In \code{take\_step}, for example, the proof first selects a family of suffixes indexed by the possible marked nonce. The case split on the observed response installs these suffixes in one query node. Each is bounded for all replies, and the total inverse handles malformed commitments. Only after constructing that node does the proof use the distribution law to evaluate its value. This is the step needed to turn a numerical branch choice into an admissible oracle program.
+
+\paragraph{3. Change the probability type only at a proved boundary.}
+VCVio expresses the event probabilities in the extended nonnegative reals. The expression \(x-wy\) needs ordinary signed subtraction. The proof establishes finiteness of both events, evaluates their real images at fixed keys and commutes the linear combination with the finite key average. For the return direction, from \(x-wy\le V\) with \(w>0\) one first obtains \((x-V)/w\le y\) in the reals. Conversion back by \code{ENNReal.ofReal} clips a negative input to zero and recovers the finite right side. This justifies both the maximum of real scores and its use as a nonnegative input in the reduction. Equation~\eqref{eq:score} uses a second truncation inside \(F_h\), with distinct consequences for strictness.
+
+\paragraph{4. Restrict a sum without changing the experiment.}
+The classifier returns an optional index in \code{Fin (h+1)}. A successful index other than \code{Fin.last h} is counted by \code{Early.selected}. The proof of \code{first\_slots} sums VCVio's guarded bounds for those indices and embeds the sum in the mass of the full contextual fork. The lemma \code{last\_slot} conditions on the trace before the final query. Both estimates pass through the generated-key distribution. Applying the scalar estimate after averaging requires the second-moment inequality over keys as well as over prefixes. Finally \code{Live.lean} composes these facts with the existing budget theorem, solver identity and weight transfer. Thus \code{one\_hash} discharges the mass premise of \code{one\_hash\_of\_mass} within the same model.
+
+\subsection{The formal interface}\label{sec:spec}
+The following excerpts omit section declarations and adjust line breaks. For the declarations in \code{ProjectB.Sharp} and \code{ProjectB}, \(n\) is a natural number with instance \code{Fact n.Prime}, \(E\) is an additive commutative group and \code{C : Curve n E X}. The types \(E,X,M\) have decidable equality.
+
+\paragraph{One caller, two experiments.}
+\code{Sharp.lean}, lines 896--906, binds both budgets outside the key average. The quantities \code{strong} and \code{simulated} use the same caller type. Only the latter wraps the caller in \code{memoAdapt} over labelled messages.
+\par\smallskip\noindent\begin{minipage}{\linewidth}
+\color{ink}\fontsize{9.8}{11.6}\selectfont
+\begin{alltt}
+{\color{sea}\bfseries abbrev} Caller (M : Type) := SignatureAlg.StrongUnforgeableAdversary (scheme C M)
+
+{\color{sea}\bfseries def} Bounded (A : Caller C M) (s h : \(\leanNat\)) :=
+  \(\forall\) pk, FiatShamir.signHashQueryBound M (A.main pk) s h
+
+{\color{sea}\bfseries def} strong (A : Caller C M) : \(\leanReal\) :=
+  (SignatureAlg.strongUnforgeableAdvantage
+      (FiatShamir.runtime (Commit := X \(\times\) X) (Chal := ZMod n) M) A).toReal
+
+{\color{sea}\bfseries def} simulated (A : Caller C M) : \(\leanReal\) :=
+  win (experiment C (memoAdapt (scheme C (Bool \(\times\) M)) A))
+\end{alltt}
+\end{minipage}\par\smallskip
+
+The following terminal tests in \code{ProjectB} (\code{Games.lean}, lines 22--30) expose the difference between exact-pair and message freshness. In \code{sourceEnd} the type \(M\) is the caller's message type. In the labelled comparison \code{targetEnd} is instantiated at \code{Bool} \(\times\) \code{M}. The cache identity connects this latter experiment to \code{simulated}.
+\par\smallskip\noindent\begin{minipage}{\linewidth}
+\color{ink}\fontsize{9.8}{11.6}\selectfont
+\begin{alltt}
+{\color{sea}\bfseries def} sourceEnd (z : Output M X n) (log : (M \(\leanQueryArrow\) (X \(\times\) X) \(\times\) ZMod n).QueryLog) :
+    Ambient (M \(\times\) (X \(\times\) X)) (ZMod n) Bool :=
+  (fun ok => !SignatureAlg.signingLogContains log z.1 z.2 && ok) <$>
+    (scheme C M).verify (publicKey C d) z.1 z.2
+
+{\color{sea}\bfseries def} targetEnd (z : Output M X n) (log : (M \(\leanQueryArrow\) (X \(\times\) X) \(\times\) ZMod n).QueryLog) :
+    Ambient (M \(\times\) (X \(\times\) X)) (ZMod n) Bool :=
+  (fun ok => !log.wasQueried z.1 && ok) <$>
+    (scheme C M).verify (publicKey C d) z.1 z.2
+\end{alltt}
+\end{minipage}\par\smallskip
+
+\paragraph{A common suffix.}
+For a fixed normalised secret \(d\), messages \(m,z\), remaining set \(U\) and answers \(v\), \code{Ready} gives the three conditions in Section~\ref{sec:matching}. Here \code{freeAt} excludes a signed entry and a signature in the log. The variable \code{z} denotes the spare message \(m_\star\). The state \code{t} and routing list \code{l} are quantified after the program \code{x} (\code{Sharp.lean}, lines 27--37 and 585--587).
+\par\smallskip\noindent\begin{minipage}{\linewidth}
+\color{ink}\fontsize{9.8}{11.6}\selectfont
+\begin{alltt}
+{\color{sea}\bfseries def} freeAt (t : View M X n) (a : M \(\times\) X \(\times\) X) : Prop :=
+  t.S a = none \(\land\) \(\forall\) r, (a,r) \(\notin\) t.L
+
+{\color{sea}\bfseries structure} Ready (m z : M) (U : Finset (EvenNonce C)) (v : EvenNonce C \(\to\) ZMod n)
+    (t : View M X n) : Prop where
+  marked : \(\forall\) k \(\in\) U, freeAt t (m,(model C d id).com k) \(\land\)
+      t.H (m,(model C d id).com k) = some (v k)
+  other : \(\forall\) k \(\notin\) U, visible t (m,(model C d id).com k) = 
+      t.S (m,(model C d id).com k)
+  spare : m \(\ne\) z \(\to\) \(\forall\) k, freeAt t (z,(model C d id).com k) \(\land\)
+      t.H (z,(model C d id).com k) = none
+
+{\color{sea}\bfseries def} gap (x : Prog M X n (Output M X n)) (t : View M X n)
+    (l : List (M \(\times\) X \(\times\) X)) (w : \(\leanReal\)) :=
+  win (leftGame C d x t) - w * win (rightGame C d x t l)
+
+{\color{sea}\bfseries def} attains (s : \(\leanNat\)) (w b : \(\leanReal\)) : Prop :=
+  \(\exists\) x : Prog M X n (Output M X n), FiatShamir.signHashQueryBound M x s 0 \(\land\)
+    \(\forall\) t l, Ready C d m z U v t \(\to\) gap C d x t l w = b
+\end{alltt}
+\end{minipage}\par\smallskip
+
+\paragraph{The quantifier at the root.}
+The final proof (\code{Sharp.lean}, lines 947--958, comment omitted) combines membership via \code{realise} and a universal bound via \code{support\_bound}. The same \code{A} occurs twice inside each score. The two disjunctions \code{hk} and \code{ha} constrain attainment only.
+\par\smallskip\noindent\begin{minipage}{\linewidth}
+\color{ink}\fontsize{9.8}{11.6}\selectfont
+\begin{alltt}
+{\color{sea}\bfseries def} scores (M : Type) [DecidableEq M] (s h : \(\leanNat\)) (w : \(\leanReal\)) : Set \(\leanReal\) :=
+  \{b | \(\exists\) A : Caller C M, Bounded C A s h \(\land\) strong C A - w * simulated C A = b\}
+
+{\color{sea}\bfseries theorem} maximum (m z : M) (s h : \(\leanNat\)) (hh : h \(\le\) Fintype.card (EvenNonce C))
+    (w : \(\leanReal\)) (hw : 0 \(\le\) w)
+    (hk : w \(\le\) 1 \(\lor\) 2 \(\le\) Fintype.card (EvenNonce C))
+    (ha : m \(\ne\) z \(\lor\) (w \(\le\) 1 \(\land\) 2 \(\le\) h)) :
+    IsGreatest (scores C M s h w) (value (Fintype.card (EvenNonce C)) n s h w) := by
+  refine \(\langle\)realise C m z s h hh w hw hk ha, ?_\(\rangle\)
+  rintro _ \(\langle\)A,hq,rfl\(\rangle\)
+  exact support_bound C A s h hq hh w hw
+\end{alltt}
+\end{minipage}\par\smallskip
+
+\subsection{What can be reused?}
+The definition of the cover, the induction on a well-founded caller, the scalar finite average and the affine argument do not inspect coordinates. A new scheme would still have to supply the observed transition laws, a terminal cap, and programs implementing the required stop, reject and continuation actions. For instance, losing challenge uniqueness changes the cap when no unsigned hash is known. Losing response uniqueness may allow a signed address to win. A simulator that overwrites old challenges can invalidate the coupling itself. We do not assert a generic theorem for all such schemes.
+
+The main dependencies are the curve interface and transcript sampler of~\cite{tapsrc} and the typed games, oracle semantics and contextual fork of~\cite{vcsrc}. The project proves the response correspondence, the upper and lower bounds on those games, the finite average and weight comparisons, and the analysis of the extractor's branches. The generic theorems use no concrete secp256k1 calculation. Removing the native dependency from the separate concrete results would require a checked proof of the generator equation \(nG=0\). A certificate of primality alone does not establish that equation. Appendix~\ref{app:formal} gives entry points.
+
+\section{Relation to prior work}\label{sec:related}
+\subsection{Which programming events count?}
+Kiltz, Masny and Pan~\cite[Lemmas 3.8, 3.10 and 5.7]{kmp} already give programming bounds and strong Schnorr security in the programmable random-oracle model under a discrete-log assumption. The discussion following Lemma~3.10 uses unique responses to rule out a successful strong forgery at a signed input. Their Section~2.3 includes signer queries in the hash count, whereas \(h\) here counts external requests.
+
+Brendel, Cremers, Jackson and Zhao~\cite[Theorem 4, Case 1]{brendel} do more than distinguish changed commitments from changed responses. In the changed-commitment case they simulate signatures locally, patch the hash on the signing inputs and forward unpatched requests without querying their own signer. Case~2 uses response uniqueness. The Ed25519-IETF setting uses deterministic nonce generation and a different verification predicate. The proof does not give a separate exact cost for a previously read patch point, so it cannot justify ignoring such a point in our experiments.
+
+Devevey et al.~\cite[Figures 19--20 and Theorem 11]{devevey} analyse a particularly close issue. In the corrected full version of 14 May 2024, Figure~19 updates a programmed input by removing an old entry and inserting a new one. Figure~20 shows how the classical reduction forwards misses to the underlying oracle. In the strong-security analysis, verifying under the visible oracle can differ from verifying at the final input under the underlying oracle. The proof uses computationally unique responses and additional failure terms, developing the argument for quantum queries and invoking a similar argument in the classical case. Their classical estimate includes a term \(2^{-\alpha}B Q_S(B Q_S+Q_H+1)\), with a bound \(B\) on signing trials and a commitment entropy parameter \(\alpha\). Their update rule is different from the retained first challenge used here.
+
+Cho et al.~\cite[Theorem 1, Figures 3--4]{cho} use strong pair freshness under the name EUF-CMA. The first transition in Figure~3 aborts on an already defined signing input, including a repeat. Its union bound \(q_s(q_s+q_h)/p\), for full-field draws of order \(p\), is one term in the analysis leading to their equation~(3). Figure~4 gives the reduction under their circular discrete-log assumption. Comparing that term alone to \(L(s,h)\) cannot rank the complete reductions. In our two-signature control with no external hashes a repeat is harmless with the first-response cache, but it can separate strong and raw simulated success. This difference is visible even before choosing a hardness assumption.
+
+\subsection{Earlier formal security results}
+Barbosa et al.~\cite[Section 5 and footnote 2]{barbosa} mechanise a repaired reduction for Fiat--Shamir with aborts in EasyCrypt for ordinary unforgeability and discuss computationally unique responses for an extension. Firsov and Jank\r u~\cite{firsov} formalise a Schnorr bound with a simulation loss and forking in \code{schnorr\_cma\_secure}. Rotem and Segev~\cite[Lemma 5.2 and Theorem 6.3]{rotem} analyse programming and use two-moment hardness in a different forking analysis. Step~3 of their reduction in Section~5 separates outputs at unqueried inputs and uses the earlier oracle queries. Restricting attention to earlier queries therefore has precedent. Here the last possible index is omitted only in a sum for the pinned dynamic replay. The estimate retains any earlier verifier miss, uses~\eqref{eq:last} and composes with the solver's existing fallback.
+
+Tuma and Hopper~\cite{tumaearly} report a Schnorr-like case study in the abstract of their earlier VCVio work. Its Sections~7--8 present generic forking and Fiat--Shamir machinery with a preselected fork position. We use the later oracle framework described by Tuma et al.~\cite[Section 8.2.4 and Appendix G]{vcvio} and the dynamically selected position in the pinned source~\cite{vcsrc}. That source already partitions strong success in one execution into ordinary success and a same-message contribution in \code{SignatureAlg.lean}, lines 371--385. Theorem~\ref{thm:main} compares two distinct experiments on the same caller.
+
+The pinned Taproot theorem \code{euf\_cma\_dlog}~\cite{tapsrc} handles ordinary freshness with charge \(s(s+h)/K\). We reuse its normalisation, transcript law, special soundness and discrete-log conversion. We enter the reduction at the simulated-game interface, avoiding that ordinary charge. In separate Lean work, zkSecurity~\cite{zksec} excludes previously signed messages in \code{Model/EufCma.lean}. Its companion Caliper reductions account for code, memory and time. Our attainable comparison leaves these resources uncharged.
+
+\subsection{Weighted tests and priority}
+Asymmetric testing and convex profiles have substantial precedents~\cite{beyne,zhu}. For probability laws \(P_0,P_1\) on a common space an unrestricted test may choose the whole space. Yet
+\[
+ V_{s,0}(1/2)=1/(2n)<1/2\le\sup_D(P_0(D)-P_1(D)/2).
+\]
+Our caller must produce a verifying output satisfying the game's freshness rule. For \(1\le h\le K\) the general representation theorem of Zhu, Dong and Wang~\cite[Lemma 9]{zhu} applies to the convex, nonincreasing profile with \(\pp{1-w}\le V_{s,h}(w)\le1\) and \(V_{s,h}(0)=1\). These properties follow from~\eqref{eq:support} and the stopping options under the all-weight hypotheses. Appendix~\ref{app:laws} gives explicit abstract laws. Neither argument identifies them with game transcripts or proves attainability of an entire convex boundary.
+
+Among these primary results we found no matching evaluation of the maximum for this cache, both query budgets and the actual typed terminal tests. We claim the combination of correspondence, exact comparison and common-program attainment. Response uniqueness, oracle patching, affine interpolation and the general forking method are established techniques. We make no unconditional priority claim. Numbered paper references use the linked full versions.
+
+\section{Implications and limits}\label{sec:discussion}
+The model captures normalised Schnorr algebra relevant to BIP~340 signatures and Taproot key-path spends in BIP~341~\cite{bip340,bip341}. BIP~340 specifies a default synthetic nonce derivation using the secret, public key, message and auxiliary randomness. It derives challenges from tagged hash bytes reduced modulo \(n\). Even a uniform 256-bit string generally gives a nonuniform scalar after reduction. The formal model assumes independent uniform normalised signing nonces and uniform scalar oracle answers.\footnote{In December 2026 Ledger warned that Taproot accounts used to send bitcoin with Bitcoin app versions before 2.6.0 could be at risk~\cite{ledger}. According to the company as reported by Khandelwal~\cite{report}, software converting hardware randomness to the required range introduced bias. A verifying signature alone cannot establish the signer's conditional sampling law.}
+
+Uniformity supports the simulated transcript law, the conditional mass of each commitment, and the \(1/n\) factors for agreement and final guessing. Changing only \(K\) cannot transfer this theorem to biased or history-dependent sampling. An earlier finite-digest comparison in the package uses uniform raw inputs and a decoder. It does not extend the weighted result to SHA-256. We have verified no wallet, parser, byte encoding, transaction processing or device, and make no claim for quantum adversaries.
+
+For \(h\ge2\) the fraction saved over the adaptive charge, when defined, is at most \(1/(n+1)\). The extremal comparison can therefore be sharp while changing the numerical security estimate very little. Its practical use here is to identify exactly where a proof spends probability and to supply tests that distinguish plausible but inequivalent simulation choices. It gives no estimate of real-world forgery cost.
+
+\section{Conclusion}\label{sec:conclusion}
+A caller that must output a valid, fresh signature can exploit some disagreements and cannot exploit others. A finite average with a special decision at the last mark captures this distinction. Proving attainment required one bounded program that works for every compatible hidden state. With at least two hashes, every interior maximiser has the same success pair. Even at that level of precision, the subsequent replay inequality can lose substantial information. A question for future work is how close a caller with explicitly bounded advice, time and memory can come to the attained loss at a fixed source success probability.
+
+\section*{Methods, provenance and AI assistance}
+OpenAI ChatGPT and Codex generated substantial portions of the prose and mathematical exposition throughout Sections~1--\ref{sec:conclusion} and the appendices. They assisted with devising and challenging arguments, writing and debugging Lean proofs, literature searches, bibliography preparation and the generation of verification scripts. The figure is deterministic TikZ code plotting the displayed formulas. The code, tables and typesetting were also AI-assisted. Google Gemini and Gemini Deep Research contributed earlier mathematical criticism and prior-art search for the comparison and related-work sections. No language model is credited as an author.
+
+The internal review used a separate AI-assisted analysis sharing the original development. It contributed the converse, finite-average argument, boundary examples and the solver separation. Gemini subsequently reviewed the manuscript alone and proposed comparing the two replay bounds and their weight thresholds. A separate internal review supplied the scalar Lean proofs in \code{ScoreReview} and the finite-alphabet argument. The estimates were linked to the pinned solver and the one-hash equality and uncached example checked in Lean. A subsequent AI-assisted internal review supplied the third-row construction in Table~\ref{tab:scalar}, typed tests and the formal finite inequality. We rechecked those files and extended the minimum calculation to all four rows. Repeated model review and kernel checks do not substitute for accountable human review.
+
+\section*{Availability and declarations}
+\noindent\textbf{Code and data.} \ArtifactLocation{} The distribution includes Lean sources, build instructions, test programs, verification records and a claim index. No empirical user or transaction data enter the results.
+
+\noindent\textbf{Contributions and interests.} \PaperDeclarations
+
+\appendix
+\section{Boundary cases and abstract laws}\label{app:boundary}
+\subsection{A single message and one hash}
+The one-message example in Section~\ref{sec:matching} is part of a general correction. We give a paper proof since the positive attainment theorem alone cannot establish failure when a hypothesis is dropped.
+
+\begin{proposition}[One available message]\label{prop:single}
+For \(K\ge2\), a singleton message type, \(h=1\) and \(w\ge0\), put \(b=\pp{1-w}\), \(a=\pp{1-w/n}/n\) and \(p_s=1-(1-1/K)^s\). Then
+\begin{equation}\label{eq:single}
+ \max_{A\in\Ac_{s,1}}(x-wy)
+ = b+\left(p_s-\frac{Q(s,K)}K\right)\pp{a-b}.
+\end{equation}
+\end{proposition}
+\begin{proof}
+Every commitment that can verify for a generated statement is \(c_k\) for some \(k\in\N\). Indeed,~\eqref{eq:verify} gives \(k=t-ed\), with \(kG\) nonzero and even and with the required first coordinate. If all \(K\) commitments have been signed, strong success is impossible by response uniqueness.
+
+Couple the two executions up to the first hit of a pending address or termination. There can be at most one hit. Partition common paths according to whether a hit leaves another possible commitment unsigned (\(U\)), a hit leaves none unsigned (\(N\)), or there is no hit (\(D\)). Determine the class before sampling the target's signed challenge on a hit.
+
+On \(U\) retain just the agreeing branch in the target as in~\eqref{eq:drop}. With no pending address or hash call left, the conditional difference is at most \(a\), even with further signing calls. On \(N\) source success is impossible. On \(D\) the matched terminal difference is at most \(b\). Consequently
+\[
+ x-wy \le a\Pr[U]+0\Pr[N]+b\Pr[D]
+ \le b+\Pr[U]\pp{a-b}.
+\]
+
+Let \(\tau_H\) be the time of the sole external request, or termination if there is none. Condition on the history through \(\tau_H\), including the answer when present. Unless the request marked an unsigned possible index \(i\), \(U\) is impossible. Otherwise \(i\) is now fixed. Supply subsequent signing draws from a fresh independent tape of length \(s\), using only the prefix requested. Let \(T_j\) be the first occurrence of index \(j\) on this tape, or \(\infty\) if absent. A useful hit requires \(T_i\le s\) and \(T_i<T_j\) for some \(j\ne i\). Thus for \(K=2\) the tape \((i,j)\) qualifies even though both indices have appeared by the end. Earlier signatures can only remove spare indices, and stopping early or having fewer calls left can only restrict this event. The probability of this event on the full tape is \(p_s-Q(s,K)/K\). Indeed, subtract from the probability of visiting \(i\) the probability of visiting all indices with \(i\) last in order of first appearance. By symmetry this last probability is \(Q(s,K)/K\). The conditional bound holds for every history, so averaging proves the upper inequality.
+
+For equality, mark one possible index first. If \(a\le b\), stop, using the mark or forcing rejection as appropriate. Otherwise sign until a hit, exhaustion or the point when only the mark remains unsigned. A hit takes priority even on the final allowed call. Without a hit take the better of using the mark and rejecting. On a hit another unsigned index exists. On agreement use it for a blind guess if \(w/n\le1\), rejecting otherwise. On disagreement return a response different from \(i+ed\) at the marked address, where \(e\) was the prequeried challenge. Thus every hit is useful, the useful event has exactly the tape probability just computed, and every branch attains its bound. The same choice of public-key-indexed programs as in Theorem~\ref{thm:main} implements the strategy.
+\end{proof}
+For order five take \(E=\mathbb Z/5\mathbb Z\), \(G=1\), even representatives \(1,2\), coordinate \(\chi(j)=\min(j,5-j)\) for canonical representatives and lift defined only on \(1,2\). At \(s=2,\ w=1\), \(p_s=3/4\), \(Q(s,2)=1/2\) and \(a=4/25\). Equation~\eqref{eq:single} gives \(2/25\). A spare message removes the correction and gives \(3/25\). The Lean toy instance checks nonvacuity at \emph{two} hashes. It does not prove this one-hash calculation.
+
+\subsection{Explicit laws for positive hash budgets}\label{app:laws}
+Let \(\pi_j=\Pr[J_h=j]\). For each \(j<h\) create an atom of first-law mass \(\pi_j\) with ratio parameter \(r=n^j\). Split \(\pi_h\) into first-law masses \((1-1/n)\pi_h\) and \(\pi_h/n\), with parameters \(n^h/(n+1)\) and \(n^h\), respectively. For each atom of mass \(a\) put \(a/r\) under the second law. Their total second mass is \(\EE[n^{-T_h}]\le1\), as is seen by summing the split terms. Complete the second law on a new atom of zero first mass.
+
+Maximising over arbitrary events includes exactly the positive contributions \(a\pp{1-w/r}\), with zero contributions immaterial. The two split terms work because
+\[
+ (1-1/n)\pp{1-(n+1)w/n^h}+g_h/n
+ =\max(g_{h-1},g_h/n).
+\]
+For \(w\le n^h/(n+1)\) the left side equals \(1-w/n^{h-1}\), and above this point it equals \(g_h/n\). Summing gives Proposition~\ref{prop:all}. This constructs abstract laws from the numerical profile without equating their sample space with observable transcripts.
+
+\section{Formal correspondence and trust boundary}\label{app:formal}
+\subsection{Histories and adapters}
+The formal proof works through exact evaluation identities for the programs. This avoids postulating a joint distribution on arbitrary histories. Table~\ref{tab:views} lists the two readings of a common state. The map \(H\) may contain an old challenge even after a signing. A table overwritten on every signing would give the wrong terminal experiment.
+\begin{table}[htbp]
+\centering
+\caption{Shared representation on a matched path. A missing entry is sampled uniformly for a read. A signing additionally writes \(S\) and logs the returned signature.}\label{tab:views}
+\smallskip
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Operation at \(a\)& Strong side & Labelled ordinary side\\
+\midrule
+External hash & Read \(T(a)\). On a miss fill \(H(a)\). & Read \(S(a)\) if signed, otherwise \(H(a)\). On a miss fill \(H(a)\).\\[2pt]
+Signing & Read \(T(a)\). & Read \(S(a)\), even if \(H(a)\) exists.\\[2pt]
+Final verification & Read \(T(a)\). Check absence of the exact triple. & Read \(H(a)\). No false-labelled message has been signed.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The state in \code{TwoLabels.lean} stores a reverse-order signature list. The game views in \code{Games.lean} reverse its projection to initialise the chronological query log. In the labelled projection every signing entry receives the true label. The routing list tracks the domain of \(S\) by membership, with no assumption that its entries are distinct. Soundness gives a valid logged response at every signed entry. If an address is signed again, injectivity gives the same nonce and the shared challenge gives the same response, preserving that property. On a new common signing the new head witnesses soundness there and the old witnesses still apply elsewhere. On an unsigned external miss the log and signed domain are unchanged. These facts justify the terminal argument even for adversarially chosen commitments.
+
+The cache proof in \code{Simulator.lean} concerns the projected win event of the actual stateful simulator. The original transfer is preserved in \code{Transfer.lean}. Earlier conditional interfaces in \code{Milestone.lean} and \code{Handoff.lean} are discharged by later modules. Conditional intermediate results alone would not establish the end-to-end statement. The final maximum in \code{Sharp.lean} quantifies over the typed averaged experiments. That file also proves equality at weight one in the original extended-nonnegative-real probability type, preserving both budgets. The conversion to real numbers in the paper is legitimate because every success probability is finite. Subtraction in the nonnegative type is truncated, as in~\eqref{eq:score}.
+
+\subsection{Evidence and trust}
+The 71 local modules include 52 from the original development, five additions on simultaneous attainment, the average and the solver, nine on replay and optimisation, four further review modules and \code{TableMinima}. The results share dependencies. In particular the table constructions use Theorem~\ref{thm:main}.
+
+\paragraph{Modular build.}
+We use Lean 4.34.1, Taproot \code{f2c623b6143e}, VCVio \code{afa6593f15e1} and Mathlib \code{d13f23b723b8}. The artifact records full commits. For \code{Curve.lean} and \code{Pratt.lean}, the first-line umbrella import of Mathlib is replaced by the explicit list in \code{Imports.txt}. The remaining bytes and the five other Taproot files are unchanged. The seven modular imports were rebuilt and kernel-replayed. All 71 local modules compiled with warnings as errors and passed Lean's kernel replay tool. The builds used existing lower-level dependencies, including VCVio and Mathlib.
+
+\paragraph{What the records show.}
+Of 318 named axiom reports, 312 use only subsets of \code{propext}, \code{Classical.choice} and \code{Quot.sound}. The other six depend on the same upstream native computation of \(nG=0\) for secp256k1. One is the imported generator relation itself, five are local results. Replay does not turn native computation into a kernel proof of that relation. The generic comparisons and new theorems do not use that computation. A concrete instantiation inherits the dependencies of its curve. The reports cover selected declarations and can overlap. We did not bootstrap the dependency graph or use a second kernel. The package records the limitations of a separate diagnostic with expanded imports.
+
+\paragraph{Replication.}
+The proof package's \code{check.sh} distinguishes evidence checks from a fresh offline build. The latter requires a pinned checkout with Lake dependencies and Lean 4.34.1. The manifest covers source, scripts and logs. A separate index gives the names, locations, upstream interface and formal boundaries of the paper's claims. The mathematical arguments still require a reader to check whether the definitions express the intended experiments.
+
+\subsection{Entry points for review}
+\begin{center}\small
+\setlength{\tabcolsep}{3.5pt}\renewcommand{\arraystretch}{1.13}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Claim & Module & Local declarations\\
+\midrule
+Section~\ref{sec:games} & \code{Games} & \code{sourceEnd}, \code{targetEnd}\\
+Lemma~\ref{lem:cache} & \code{Simulator} & \code{exact\_advantage}, \code{memo\_budget}\\
+Theorem~\ref{thm:main} & \code{Sharp} & \code{support\_bound}, \code{realise}, \code{maximum}\\
+Prop.~\ref{prop:all} (finite average, attained) & \code{AllWeights} & \code{average\_eq}, \code{average\_maximum}\\
+Theorem~\ref{thm:loss} & \code{ClosedForm} & \code{loss\_one}, \code{loss\_many}\\
+Corollary~\ref{cor:full} & \code{Referee} & \code{interior\_iff}, \code{simultaneous}\\
+Equation~\eqref{eq:corners} & \code{Sharp} & \code{corner\_full}, \code{corner\_hit}, \code{sharp12}\\
+Theorem~\ref{thm:fork} & \code{Sharp} & \code{weighted\_transfer}, \code{weighted\_reduction}\\
+Theorem~\ref{thm:best} & \code{Best}, \code{RawWeights} & \code{best\_weight}, \code{raw\_maximum}\\
+Equation~\eqref{eq:threshold} & \code{Threshold} & \code{typed\_threshold}\\
+Equation~\eqref{eq:actual} & \code{SolverCheck} & \code{per\_key}, \code{solver\_identity}\\
+Equation~\eqref{eq:enhanced} & \code{ScorePlus} & \code{fork\_mass\_lower}, \code{score\_plus}\\
+Section~\ref{sec:simulation} (blind guess) & \code{Blind} & \code{separation}\\
+Theorem~\ref{thm:early} & \code{FirstH}, \code{Ceiling} & \code{first\_slots}, \code{ceiling}\\
+ & \code{LastSlot}, \code{Live} & \code{last\_slot}, \code{classified}\\
+ & \code{Marginal} & \code{mass\_lower}, \code{mass\_upper}\\
+ & \code{Live} & \code{early\_mass}, \code{early\_solver}, \code{weighted}\\
+Theorem~\ref{thm:earlyopt} & \code{EarlyOpt} & \code{best\_weight}, \code{many\_equal}\\
+Equation~\eqref{eq:dominance} & \code{ScoreBridge} & \code{fork\_comparison\_plus}\\
+Equation~\eqref{eq:newthreshold} & \code{EarlyOpt} & \code{typed\_threshold}\\
+Table~\ref{tab:scalar} & \code{TableMinima} & \code{mixture}, \code{row\_one} to \code{row\_four}\\
+Typed checks & \code{TypedChecks} & \code{gain\_example}, \code{plateau\_test}\\
+Proposition~\ref{prop:solver} & \code{Live} & \code{full\_mass}, \code{one\_hash}\\
+Equation~\eqref{eq:lattice} (finite step) & \code{FiniteAlphabet} & \code{moment}, \code{finite\_average}\\
+\bottomrule
+\end{tabular}
+\end{center}
+\noindent Proposition~\ref{prop:single}, the order-three example, the grouped occupancy interpretation, the direct explanation of \(p=y\), the explicit abstract laws and the replay interpretation and maximisation in~\eqref{eq:lattice} are paper results. The exact-rational checks use finite models and do not establish these statements in Lean.
+
+\begingroup
+\small
+\let\oldbib\thebibliography
+\renewcommand{\thebibliography}[1]{\oldbib{#1}\setlength{\itemsep}{4.2pt plus 0.4pt}}
+\bibliographystyle{plain}
+\bibliography{refs}
+\endgroup
+\end{document}

@@ -1,0 +1,10 @@
+All 318 named axiom lists match, including imported declarations.
+71 modules imported together. No local axiom declarations.
+926 local theorem entries, 911 distinct names.
+5 distinct local module/name pairs with the native dependency:
+BIP340Bridge ProjectB.finiteDigest
+BIP340Bridge ProjectB.ordinaryReduction
+Simulator ProjectB.RepeatCost.secp_memo_reduction
+Transfer ProjectB.secp_strong_reduction
+Transfer ProjectB.secp_transfer
+All other theorem entries have only standard dependencies. This is a transitive axiom audit, separate from kernel replay.

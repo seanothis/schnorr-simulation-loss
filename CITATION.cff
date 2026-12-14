@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+type: software
+message: "Cite this software version when using the formal proofs. Cite the accompanying preprint for the mathematical results."
+title: "Lean proofs for Exact query-bounded simulation loss for randomised Schnorr signatures in Lean"
+authors:
+  - family-names: "Block"
+    given-names: "Doc"
+version: "1.0.0"
+repository-code: "https://github.com/seanothis/schnorr-simulation-loss"
+url: "https://github.com/seanothis/schnorr-simulation-loss/tree/v1.0.0"
+license: Apache-2.0
+keywords:
+  - Lean 4
+  - formal verification
+  - cryptography
+  - Schnorr signatures
+  - random oracle model
+  - VCVio

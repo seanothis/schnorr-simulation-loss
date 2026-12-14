@@ -1,0 +1,14 @@
+Taproot/BIP340Security.lean:398:18: warning: `if_true` has been deprecated: Use `ite_true` instead
+Taproot/BIP340Security.lean:405:38: warning: `if_false` has been deprecated: Use `ite_false` instead
+Taproot/BIP340Security.lean:388:0: warning: automatically included section variable(s) unused in theorem `Taproot.BIP340Security.hardRelationExperiment_eq_dlog`:
+  [DecidableEq X]
+consider restructuring your `variable` declarations so that the variables are not in scope or explicitly omit them:
+  omit [DecidableEq X] in theorem ...
+
+Note: This linter can be disabled with `set_option linter.unusedSectionVars false`
+Taproot/BIP340Security.lean:385:0: warning: `hardRelationExperiment_eq_dlog` does not use the following hypothesis in its type:
+  • [DecidableEq X] (#8)
+
+Consider removing this hypothesis and using `classical` in the proof instead. For terms, consider using `open scoped Classical in` at the term level (not the command level).
+
+Note: This linter can be disabled with `set_option linter.unusedDecidableInType false`

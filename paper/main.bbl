@@ -1,0 +1,143 @@
+\begin{thebibliography}{10}
+
+\bibitem{barbosa}
+Manuel Barbosa, Gilles Barthe, Christian Doczkal, Jelle Don, Serge Fehr,
+  Benjamin Gr{\'e}goire, Yu-Hsuan Huang, Andreas H{\"u}lsing, Yi~Lee, and
+  Xiaodi Wu.
+\newblock Fixing and mechanizing the security proof of {Fiat--Shamir} with
+  aborts and {Dilithium}.
+\newblock Cryptology {ePrint} Archive, Paper 2023/246, 2023.
+\newblock Full text, \url{https://ir.cwi.nl/pub/33405/33405.pdf}.
+
+\bibitem{bellare}
+Mihir Bellare and Gregory Neven.
+\newblock Multi-signatures in the plain public-key model and a general forking
+  lemma.
+\newblock In {\em 13th ACM Conference on Computer and Communications Security
+  ({CCS})}, pages 390--399. ACM, 2006.
+\newblock \url{https://cseweb.ucsd.edu/~mihir/papers/multisignatures.pdf}.
+
+\bibitem{beyne}
+Tim Beyne and Yu~Long Chen.
+\newblock Information-theoretic security with asymmetries.
+\newblock In {\em Advances in Cryptology -- {CRYPTO} 2024, Part {IV}}, volume
+  14923 of {\em LNCS}, pages 463--494. Springer, 2024.
+\newblock Full version, \url{https://eprint.iacr.org/2024/658}.
+
+\bibitem{brendel}
+Jacqueline Brendel, Cas Cremers, Dennis Jackson, and Mang Zhao.
+\newblock The provable security of {Ed25519}: {Theory} and practice.
+\newblock In {\em IEEE Symposium on Security and Privacy}, pages 1659--1676.
+  IEEE, 2021.
+\newblock \url{https://zisc.ethz.ch/wp-content/uploads/2020/11/ed25519-SP.pdf}.
+
+\bibitem{cho}
+Gavin Cho, Georg Fuchsbauer, Adam O'Neill, and Marek Sefranek.
+\newblock {Schnorr} signatures are tightly secure in the {ROM} under a
+  non-interactive assumption.
+\newblock In {\em Advances in Cryptology -- {CRYPTO} 2025, Part {VI}}, volume
+  16005 of {\em LNCS}, pages 223--255. Springer, 2025.
+\newblock Full version, \url{https://eprint.iacr.org/2024/1528}.
+
+\bibitem{devevey}
+Julien Devevey, Pouria Fallahpour, Alain Passel{\`e}gue, Damien Stehl{\'e}, and
+  Keita Xagawa.
+\newblock A detailed analysis of {Fiat--Shamir} with aborts.
+\newblock Cryptology {ePrint} Archive, Paper 2023/245, 2023.
+\newblock Corrected extended version, 14 May 2024.
+  \url{https://eprint.iacr.org/2023/245}.
+
+\bibitem{tapsrc}
+{dni}.
+\newblock {taproot-lean}: {BIP340} unforgeability in the random oracle model.
+\newblock Source code, 30 October 2026.
+\newblock
+  \url{https://github.com/dni/taproot-lean/tree/f2c623b6143ec3c2c385357deefba819a251bbfe}.
+
+\bibitem{firsov}
+Denis Firsov and Jakub Jank{\r u}.
+\newblock Forking lemma in {EasyCrypt}.
+\newblock In {\em 39th IEEE Computer Security Foundations Symposium ({CSF})},
+  pages 560--573. IEEE, 2026.
+\newblock Preprint, \url{https://eprint.iacr.org/2025/573}.
+
+\bibitem{report}
+Swati Khandelwal.
+\newblock {Ledger} urges affected users to move funds as signing flaw risks
+  private keys in 8 crypto apps.
+\newblock \emph{The Hacker News}, 12 December 2026.
+\newblock
+  \url{https://thehackernews.com/2026/12/ledger-urges-affected-users-to-move.html}.
+
+\bibitem{kmp}
+Eike Kiltz, Daniel Masny, and Jiaxin Pan.
+\newblock Optimal security proofs for signatures from identification schemes.
+\newblock In {\em Advances in Cryptology -- {CRYPTO} 2016, Part {II}}, volume
+  9815 of {\em LNCS}, pages 33--61. Springer, 2016.
+\newblock Full version, \url{https://eprint.iacr.org/2016/191}.
+
+\bibitem{ledger}
+{Ledger}.
+\newblock {Ledger} security update: {Bitcoin Taproot}.
+\newblock Security advisory, updated 11 December 2026.
+\newblock
+  \url{https://support.ledger.com/article/Ledger-security-update-Bitcoin-Taproot}.
+
+\bibitem{rotem}
+Lior Rotem and Gil Segev.
+\newblock Tighter security for {Schnorr} identification and signatures: {A}
+  high-moment forking lemma for {$\Sigma$}-protocols.
+\newblock In {\em Advances in Cryptology -- {CRYPTO} 2021, Part {I}}, volume
+  12825 of {\em LNCS}, pages 222--250. Springer, 2021.
+\newblock Full version, \url{https://eprint.iacr.org/2021/971}.
+
+\bibitem{vcvio}
+Devon Tuma, Quang Dao, James Waters, Alexander Hicks, and Nicholas Hopper.
+\newblock {VCVio}: {Verified} cryptography in {Lean} via oracle effects and
+  handlers.
+\newblock Cryptology {ePrint} Archive, Paper 2026/899, 2026.
+\newblock \url{https://eprint.iacr.org/2026/899}.
+
+\bibitem{tumaearly}
+Devon Tuma and Nicholas Hopper.
+\newblock {VCVio}: {A} formally verified forking lemma and {Fiat--Shamir}
+  transform, via a flexible and expressive oracle representation.
+\newblock Cryptology {ePrint} Archive, Paper 2024/1819, 2024.
+\newblock \url{https://eprint.iacr.org/2024/1819}.
+
+\bibitem{vcsrc}
+{VCVio contributors}.
+\newblock {VCVio}: {Machine}-checked cryptographic proofs in {Lean}.
+\newblock Source code, 11 October 2026.
+\newblock
+  \url{https://github.com/Verified-zkEVM/VCVio/tree/afa6593f15e1e79ecb3cf22fc56191cecb452bb0}.
+
+\bibitem{bip340}
+Pieter Wuille, Jonas Nick, and Tim Ruffing.
+\newblock {Schnorr} signatures for {secp256k1}.
+\newblock Bitcoin Improvement Proposal 340, 2020.
+\newblock \url{https://bips.dev/340/}.
+
+\bibitem{bip341}
+Pieter Wuille, Jonas Nick, and Anthony Towns.
+\newblock {Taproot}: {SegWit} version 1 spending rules.
+\newblock Bitcoin Improvement Proposal 341, 2020.
+\newblock \url{https://bips.dev/341/}.
+
+\bibitem{zhu}
+Yuqing Zhu, Jinshuo Dong, and Yu-Xiang Wang.
+\newblock Optimal accounting of differential privacy via characteristic
+  function.
+\newblock In {\em 25th International Conference on Artificial Intelligence and
+  Statistics}, volume 151 of {\em Proceedings of Machine Learning Research},
+  pages 4782--4817. PMLR, 2022.
+\newblock \url{https://proceedings.mlr.press/v151/zhu22c.html}.
+
+\bibitem{zksec}
+{zkSecurity}.
+\newblock Signature security in {Lean}.
+\newblock Source code, 26 November 2026.
+\newblock
+  \url{https://github.com/zksecurity/signature-security-lean/tree/60b4a6689e88c488ea9ac531f9f90ce676e5b3d7}.
+
+\end{thebibliography}

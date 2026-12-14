@@ -1,0 +1,13 @@
+/.lake/
+/build/
+*.olean*
+*.ilean
+__pycache__/
+*.pyc
+/paper/*.aux
+/paper/*.blg
+/paper/*.log
+/paper/*.out
+/paper/*.toc
+/paper/*.synctex.gz
+.DS_Store
